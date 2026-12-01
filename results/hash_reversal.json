@@ -1,0 +1,14 @@
+{
+  "list_size": 3206670,
+  "numbers_tried": 4000000000,
+  "flagged_in_range": 3206670,
+  "recovered": 3206670,
+  "seconds": 1484.4,
+  "hashes_per_second": 2694707,
+  "logical_cores": 18,
+  "cpu": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+  "python": "3.13.1",
+  "full_space_seconds_this_machine": 1484.4,
+  "full_space_seconds_T4_published_rate": 1.2,
+  "quick_mode": false
+}
