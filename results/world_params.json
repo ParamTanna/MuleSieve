@@ -1,0 +1,35 @@
+{
+  "daily_upi": 821612903.2258065,
+  "new_payee_share": 0.15,
+  "lookups_per_day": 123241935.48387097,
+  "n_payees": 10000000,
+  "zipf_s": 0.85,
+  "flagged_accounts": 3208000,
+  "ids_per_account": 3,
+  "tier_share": {
+    "hold": 0.2,
+    "cool": 0.3,
+    "warn": 0.5
+  },
+  "fraud_complaints_per_day": 6580.821917808219,
+  "concentration": {
+    "0.7": {
+      "busiest_per_day": 295641.0398338457,
+      "share_top_100": 0.025216251077599144,
+      "share_top_1000": 0.05686080696446335,
+      "share_top_100000": 0.2461982022043191
+    },
+    "0.85": {
+      "busiest_per_day": 1793895.0608012986,
+      "share_top_100": 0.10496580882540361,
+      "share_top_1000": 0.18471628630724296,
+      "share_top_100000": 0.456894120697995
+    },
+    "1.0": {
+      "busiest_per_day": 7381829.112566759,
+      "share_top_100": 0.3107086417236433,
+      "share_top_1000": 0.4483576674021984,
+      "share_top_100000": 0.7241641599201593
+    }
+  }
+}

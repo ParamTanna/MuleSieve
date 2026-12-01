@@ -1,0 +1,16 @@
+{
+  "machine": "Windows-11-10.0.26200-SP0",
+  "logical_cpus": 18,
+  "ms_bank_blind": 0.1533,
+  "ms_holder_evaluate": 0.1014,
+  "ms_bank_finish": 0.4737,
+  "ms_lookup_compute": 0.7285,
+  "holder_evaluations_per_sec_per_core": 9859,
+  "peak_lookups_per_sec_assumed": 3600.0,
+  "holder_cores_needed_at_peak": 0.37,
+  "holder_cpu_hours_per_day": 3.5,
+  "bank_side_cores_at_peak_all_banks": 2.26,
+  "key_change_rebuild_holder_cpu_minutes": 16.3,
+  "key_change_rebuild_builder_cpu_minutes": 100.6,
+  "npci_validate_address_timeout_ms": 10000
+}
