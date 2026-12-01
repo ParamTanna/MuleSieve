@@ -1,0 +1,27 @@
+{
+  "plan": {
+    "warn": {
+      "store": "Bloom filter",
+      "fpr": 5.339758655988871e-06,
+      "bits_per_id": 25.221303406396324,
+      "mb_per_bank": 15.17061399894739,
+      "expected_wrongful_per_day": 658.082191780822
+    },
+    "cool": {
+      "store": "Bloom filter",
+      "fpr": 5.339758655988871e-07,
+      "bits_per_id": 30.004879863034127,
+      "mb_per_bank": 10.828761142569016,
+      "expected_wrongful_per_day": 65.8082191780822
+    },
+    "hold": {
+      "store": "exact 64-bit tokens",
+      "fpr": 1.0434361708000495e-13,
+      "bits_per_id": 64,
+      "mb_per_bank": 15.3984,
+      "expected_wrongful_per_day": 1.2859509324327707e-05
+    }
+  },
+  "total_mb": 41.397775141516405,
+  "all_exact_mb": 76.992
+}

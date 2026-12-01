@@ -1,0 +1,62 @@
+[
+  {
+    "store": "Bloom 1e-02",
+    "fpr": 0.01,
+    "mb_per_bank": 5.8,
+    "wrongful_per_day_mean": 1355364.427957098,
+    "wrongful_per_day_worst_key": 2935019.020070093,
+    "busiest_wrongly_flagged_payee_per_day": 1793895.0608012986,
+    "innocent_payees_flagged_mean": 100223.5,
+    "false_per_fraud_case": 205.95670949389708
+  },
+  {
+    "store": "Bloom 1e-03",
+    "fpr": 0.001,
+    "mb_per_bank": 8.6,
+    "wrongful_per_day_mean": 112668.11929447096,
+    "wrongful_per_day_worst_key": 185167.25315864815,
+    "busiest_wrongly_flagged_payee_per_day": 77991.27881500956,
+    "innocent_payees_flagged_mean": 9954.375,
+    "false_per_fraud_case": 17.120675912773482
+  },
+  {
+    "store": "Bloom 1e-04",
+    "fpr": 0.0001,
+    "mb_per_bank": 11.5,
+    "wrongful_per_day_mean": 11445.262740496739,
+    "wrongful_per_day_worst_key": 18928.853631705457,
+    "busiest_wrongly_flagged_payee_per_day": 5452.417514077482,
+    "innocent_payees_flagged_mean": 1006.0,
+    "false_per_fraud_case": 1.7391843881271065
+  },
+  {
+    "store": "Bloom 1e-05",
+    "fpr": 1e-05,
+    "mb_per_bank": 14.4,
+    "wrongful_per_day_mean": 1150.8162735835763,
+    "wrongful_per_day_worst_key": 2095.248952794054,
+    "busiest_wrongly_flagged_payee_per_day": 1244.460974895143,
+    "innocent_payees_flagged_mean": 100.625,
+    "false_per_fraud_case": 0.1748742464021671
+  },
+  {
+    "store": "Bloom 1e-06",
+    "fpr": 1e-06,
+    "mb_per_bank": 17.3,
+    "wrongful_per_day_mean": 136.0307368397559,
+    "wrongful_per_day_worst_key": 665.8164099770618,
+    "busiest_wrongly_flagged_payee_per_day": 608.1056344577959,
+    "innocent_payees_flagged_mean": 9.625,
+    "false_per_fraud_case": 0.020670782242510784
+  },
+  {
+    "store": "Exact 64-bit tokens",
+    "fpr": 2.6085904270001237e-13,
+    "mb_per_bank": 38.5,
+    "wrongful_per_day_mean": 0.0,
+    "wrongful_per_day_worst_key": 0.0,
+    "busiest_wrongly_flagged_payee_per_day": 0.0,
+    "innocent_payees_flagged_mean": 0.0,
+    "false_per_fraud_case": 0.0
+  }
+]

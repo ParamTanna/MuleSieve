@@ -1,0 +1,26 @@
+{
+  "A. fixed key": {
+    "wrongful_per_day": 712739.537472893,
+    "busiest_wrongly_flagged_payee_per_day (worst)": 1793895.0608012986,
+    "innocent_payees_ever_flagged": 10073.333333333334,
+    "longest_wrongly_flagged_days (worst)": 91,
+    "share_cleared_within_a_week": 0.0,
+    "exception_list_size": 0.0
+  },
+  "B. fixed key + exception list": {
+    "wrongful_per_day": 67254.33387574277,
+    "busiest_wrongly_flagged_payee_per_day (worst)": 100.86698688095824,
+    "innocent_payees_ever_flagged": 9967.333333333334,
+    "longest_wrongly_flagged_days (worst)": 91,
+    "share_cleared_within_a_week": 0.0,
+    "exception_list_size": 106.0
+  },
+  "C. weekly key + exception list": {
+    "wrongful_per_day": 67056.9687846929,
+    "busiest_wrongly_flagged_payee_per_day (worst)": 100.86698688095824,
+    "innocent_payees_ever_flagged": 128013.33333333333,
+    "longest_wrongly_flagged_days (worst)": 21,
+    "share_cleared_within_a_week": 0.9990965534814257,
+    "exception_list_size": 100.3076923076923
+  }
+}
