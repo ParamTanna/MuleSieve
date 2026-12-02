@@ -11,7 +11,7 @@ The design is in [DESIGN.md](DESIGN.md). This builds on our earlier learned Bloo
 | File | Where to run | What it shows |
 |---|---|---|
 | `01_hash_reversal.py` | Laptop: `python 01_hash_reversal.py` (Colab disallows password cracking) | A SHA-256 hashed list of 32 lakh mobile numbers is fully reversed in 24.7 minutes |
-| `02_threshold_oprf.ipynb` | Colab or local, CPU | RFC 9497 OPRF matches the test vectors; 2-of-3 split key; 0.73 ms per lookup |
+| `02_threshold_oprf.ipynb` | Colab or local, CPU | RFC 9497 OPRF matches the test vectors; 2-of-3 split key; 0.70 ms per lookup |
 | `03_payment_data.ipynb` | Colab or local, CPU | The payment model: lookups per day, payee popularity, list sizes |
 | `04_false_alarms.ipynb` | Colab, CPU, about 10 to 15 min | Wrongful warnings a day vs memory per bank; exception list; weekly key change |
 | `05_pooling_amlworld.ipynb` | Colab, needs a Kaggle API token | How many laundering payments go to accounts another bank already reported |
@@ -23,7 +23,7 @@ Each notebook writes numbers to `results/` and charts to `figures/`.
 | | |
 |---|---|
 | Hashed list of 32 lakh mobile numbers | All recovered in 24.7 min on a laptop (plain Python) |
-| Compute per private lookup | 0.73 ms; about 0.4 CPU core per key holder for all UPI new-payee lookups at peak |
+| Compute per private lookup | 0.70 ms; about 0.4 CPU core per key holder for all UPI new-payee lookups at peak |
 | Wrongful warnings a day, Bloom filter at 0.1% | About 1.1 lakh, 17 per real fraud complaint |
 | Recommended setting (rates set from fraud volume, exact tokens for holds) | About 41 MB per bank, about 660 wrongful warnings a day across UPI |
 | Pooled list vs each bank's own list (AMLworld) | 3.7x more laundering payments flagged |
