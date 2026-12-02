@@ -1,116 +1,97 @@
 # MuleSieve: design note
 
-*Param Tanna and Heet Panchal, IIT Gandhinagar. Working draft, November 2026.*
+*Param Tanna and Heet Panchal, IIT Gandhinagar. First written November 2026, updated 2 December 2026 after the first round of measurements.*
 
-This note explains how the learned Bloom filter work in this repository is being extended to a
-payments problem: screening a payee against India's mule-account intelligence at the moment of
-payment, without exposing the flagged list.
+MuleSieve lets a bank check a payee against India's flagged mule accounts at the moment of payment, without the bank holding a readable copy of the list and without any central party seeing who is being paid.
 
-## The problem in one paragraph
+## The problem
 
-Several central systems in India now hold mule-account data: the I4C Suspect Registry (about
-32 lakh flagged accounts by June 2026), RBI's DPIP Smart Registry, DoT's Financial Fraud Risk
-Indicator and RBIH's MuleHunter.AI. Their reach is uneven (MuleHunter.AI with about 26 banks,
-the DPIP pilot with 8), and the public documentation we found describes raw identifiers being
-pushed in and queried out. From 1 January 2027, RBI's amended customer-protection directions put
-the burden of proof on banks and make beneficiary banks share compensation. That gives every bank a
-reason to check payees, and to warn customers precisely.
+India already pools mule-account intelligence:
+
+- the I4C Suspect Registry had shared 32.08 lakh Layer-1 mule accounts with banks by 30 June 2026;
+- DoT's Financial Fraud Risk Indicator grades mobile numbers as medium, high or very high risk;
+- RBI's DPIP is in pilot with 8 banks.
+
+The public material we found shows these lists reaching banks as raw identifiers (by API or batch file), or as a per-number lookup that shows the central party every number checked.
+
+From 1 January 2027, RBI's amended customer-protection directions put the burden of proof on banks. They also treat a customer who ignores a "specific, directed and clear" bank warning as negligent. So banks have a reason to check payees, and a reason to keep warnings precise.
 
 ## Why the obvious approaches don't work
 
-**Sharing a hashed list.** Most UPI identifiers are phone numbers. There are about 10^10 ten-digit
-numbers, and hashing all of them is minutes of work on a laptop. Hagen et al. (NDSS 2021) and
-Signal's 2017 contact-discovery post both show hashed phone numbers being reversed this way. So a
-hashed list leaked from any one of hundreds of institutions is the whole list. That includes
-fraudsters who want to know whether their own mules have been flagged.
+**Sharing a hashed list.** Most UPI identifiers are phone numbers, and there are only about 4 x 10^9 valid Indian mobile numbers. In `01_hash_reversal.py` a laptop recovered all 32,06,670 numbers in a SHA-256 hashed list in 24.7 minutes, in plain Python. A published hashcat benchmark for one T4 GPU puts the same job at about 1.2 seconds. A fixed salt does not help, because every bank needs it to do lookups.
 
-**A learned Bloom filter over account identifiers.** This was our first idea, and the results in this
-repository rule it out. In the URL experiments (notebooks 03 to 05), the oracle reached AUC 0.97 on
-real URLs. Rerun on random strings, it fell to AUC 0.54, and the partitioned filter became 2 to 6
-per cent *worse* than a plain Bloom filter. Once identifiers are passed through a keyed function to
-protect them, they look exactly like those random strings. There is nothing left in the identifier
-for a model to learn from.
+**A learned Bloom filter over identifiers.** This was our first idea, and the results in [Learned_Bloom_Filters](https://github.com/ParamTanna/Learned_Bloom_Filters) rule it out. The learned oracle reached AUC 0.97 on real URLs but fell to AUC 0.54 on random strings, and the partitioned filter became 2 to 6 per cent worse than a plain Bloom filter. Keyed tokens are random strings, so there is nothing left for a model to learn.
 
-So the learning has to move somewhere else. In payments, the place it fits is the **cost of
-mistakes**.
+**A central lookup for every payment.** This works, but the central party sees every payee being checked, across every bank.
 
 ## Design
 
-```
- flagged identifiers ---> keyed PRF (threshold key, t-of-n holders) ---> tiered filters + exception list
- (registry, bank models,                                                          |
-  NCRP-linked complaints)                                                  distributed to every
-                                                                           bank / PSP switch
- payment time:
- payee ID --blind--> OPRF holders --evaluated--> unblind --> lookup in local filters --> tier --> action
-```
+1. **Tokens and tiers.** Each flagged identifier (UPI ID, UPI number, account+IFSC) becomes a token `T = F_k(id)` under a secret key. Tokens are grouped by tier:
 
-1. **Inputs and tiers.** Each flagged identifier (account plus IFSC, VPA, mobile) carries a
-   confidence level: confirmed (linked to an NCRP complaint), suspected (flagged by the holding
-   bank's own behavioural model), or registry-only. These become the tiers. The behavioural model
-   (account age, fan-in, pass-through ratio, device churn) is where ordinary machine learning still
-   belongs, at the bank that holds the account and can see that behaviour.
-2. **Keyed function.** Identifiers pass through an oblivious PRF (RFC 9497) whose key is split
-   among several holders, so no single party can evaluate it alone. Without the key, a filter is
-   useless to whoever copies it.
-3. **Tiered filters with cost-aware sizing.** There is one filter per tier. A legitimate payee
-   checked against tier *t* is wrongly flagged with probability *f_t*, at a friction cost *c_t*.
-   A false "hold" costs far more than a false "warn". We minimise expected friction, the sum of
-   c_t * f_t, under a total memory budget, where a tier with n_t keys costs about 1.44 * n_t * log2(1/f_t)
-   bits. Setting the derivative to zero gives **f_t proportional to n_t / c_t**: cheap, crowded tiers
-   get looser filters and expensive tiers get tighter ones. This is the same water-filling idea the
-   partitioned learned Bloom filter uses for its score bands, applied to tiers.
-4. **Exception list for popular payees.** Payment traffic is extremely skewed. One false positive
-   on a large merchant would add friction to lakhs of payments a day. The builder holds the key, so
-   it can test the most-paid legitimate payees (large merchants, utilities, government accounts)
-   against the filters and keep the few that collide in a small exact exception list. This follows
-   the stacked-filter idea of Deeds, Hentschel and Idreos (PVLDB 2021) of learning from known
-   negatives.
-5. **Query path.** The paying bank's switch blinds the payee identifier, gets it evaluated by the
-   key holders, unblinds it and checks the local filters. Queries are needed only for first-time or
-   high-value payees. They are rate-limited and logged per institution.
-6. **Response.** Tier to action: pass / a specific warning that states the reason / a cooling-off
-   period / a hold for review. RBI's 2027 directions treat ignoring a "specific, directed and clear"
-   bank warning as customer negligence, which is why the warning tier matters.
+   | Tier | Source | Action |
+   |---|---|---|
+   | Confirmed | Linked to an NCRP complaint | Hold |
+   | Suspected | Flagged by the account's own bank | Cooling-off delay |
+   | Registry-only | | Specific warning |
 
-The closest technical precedent is Kales et al. (USENIX Security 2019), who combined an OPRF with a
-client-side filter for private contact discovery. MuleSieve adapts that pattern to payments and adds
-the tiers, the cost-aware sizing and the exception list.
+   Banks get tokens only.
+2. **Split key.** `F` is the oblivious PRF of RFC 9497 (ristretto255, SHA-512). The key is Shamir-shared between three holders, for example RBIH, NPCI and I4C. Any two can evaluate it, one cannot, and the key is never reassembled. The bank blinds the identifier, two holders evaluate, and the bank combines and unblinds. The holders see a random-looking point. (`02_threshold_oprf.ipynb`)
+3. **Where the check runs.** In UPI, the payer's side sees the payee's UPI ID, UPI number, name and IFSC when it resolves the payee (Validate Address), but not the account number. So the check runs in parallel with that step and uses the UPI ID and UPI number. Account+IFSC is checked for IMPS and NEFT. The list builder expands each flagged account into all of its identifiers.
+4. **Storage, sized by fraud volume, not memory.** Our application sized the tiers by memory, at the usual Bloom filter rates. Modelling UPI traffic showed that at 0.1% the warning tier would raise about 1.1 lakh wrongful warnings a day, 17 for every real fraud complaint. A warning that is wrong that often gets ignored. So each tier's false-positive rate is now set from fraud volume:
+
+   `f_tier = (false alarms accepted per real case) x (real cases per day) / (lookups per day)`
+
+   With 1 false warning per 10 real cases, 1 false cooling-off per 100, and exact 64-bit tokens for holds, the whole list (96 lakh identifiers) needs about 41 MB per bank. (`04_false_alarms.ipynb`)
+5. **Exception list.** Lookups are very skewed, and a false positive is the same payee every time. The list builder looks up the 1 lakh most-paid genuine payees through the OPRF and keeps the few that collide in a small exact "not flagged" list. This is the standard exception-list technique (Chazelle et al., SODA 2004).
+6. **Weekly key change.** A new key changes which innocent payees collide, so a wrongly matched payee is cleared within about a week instead of staying flagged. The same mechanism removes a wrongly flagged account: rebuild the list without it under the new key, and old copies stop matching. Re-tokenising 96 lakh identifiers costs about 16 CPU-minutes per key holder.
+7. **Actions.** A hold covers the payment amount only, comes with same-day notice and a review deadline, and lifts automatically. This follows RBI's draft debit-hold directions (11 Sep 2026) and recent High Court rulings that a "mule" label alone does not justify freezing an account.
+8. **Metering.** A bank can still test one account by paying it. MuleSieve stops bulk copying of the list, not single checks. Lookups are therefore counted and capped per bank, as Brazil's Pix directory does with a token bucket.
 
 ## Threat model
 
-| Threat | Plain or hashed list | MuleSieve |
+| Threat | Raw or hashed list at banks | MuleSieve |
 |---|---|---|
-| Filter copied or leaked from one institution | Whole list recoverable by enumeration | Useless without the key |
-| Insider bulk-checks whether mules are flagged | Unlimited offline checks | Every check is an online, rate-limited, logged query |
-| Central party learns who pays whom | Sees every payee queried | Key holders see blinded values only |
-| Crafted inputs that inflate false alarms (a limitation we noted in the URL project) | Possible offline | Each probe costs a logged query |
-| Wrongly flagged account must be cleared (courts have ordered this) | Copies cannot be recalled | Rebuild and rotate the key; old copies stop matching |
+| Copy leaked from one institution | Whole list (hashes reversed in minutes) | Tokens are useless without the key |
+| Insider bulk-checks accounts | Unlimited offline checks | Each check is an online, metered lookup |
+| Central party learns who pays whom | Sees every payee checked | Holders see blinded points only |
+| One key holder turns bad | n/a | Needs a second holder to evaluate anything |
+| Wrongly flagged account must be cleared | Copies cannot be recalled | Rebuild and change the key |
 
-## Evaluation plan (in progress)
+## Results so far (1 to 2 December 2026)
 
-- **Data:** a synthetic multi-bank payment network with mule rings, starting from IBM's AMLworld
-  synthetic transactions and published mule typologies. Payee popularity follows a heavy-tailed
-  distribution.
-- **Measurements:**
-  - memory per lakh flagged identifiers;
-  - expected friction on legitimate payments versus an equal-memory plain Bloom filter;
-  - OPRF latency and throughput per CPU core, compared against UPI's average of about 9,500
-    transactions per second (25.47 bn in October 2026);
-  - time to reverse a plain hashed list of phone-number identifiers, versus ours.
-- **Baseline:** single-bank lists against a pooled MuleSieve list, measured as detection lift on
-  the synthetic network.
+| Measurement | Result | Where |
+|---|---|---|
+| Reversing a SHA-256 list of 32 lakh mobile numbers | All recovered in 24.7 min on a laptop; ~1.2 s on a T4 (published rate) | `01_hash_reversal.py` |
+| RFC 9497 test vectors | All match | `02` |
+| Compute per lookup | 0.73 ms (bank 0.63, holder 0.10) | `02` |
+| Holder load for all UPI new-payee lookups at peak (assumed 3,600/s) | ~0.4 CPU core per holder | `02` |
+| Wrongful warnings a day at 0.1% / 0.001% / exact tokens | 1,12,668 / 1,151 / 0 | `04` |
+| Memory per bank, recommended setting | ~41 MB (all exact: 77 MB) | `04` |
+| Exception list, busiest wrongly flagged payee | 17.9 lakh wrongful warnings a day down to ~100 | `04` |
+| Weekly key change | 99.9% of wrongly matched payees cleared within a week | `04` |
+| Pooled vs own-bank list (AMLworld, 24 h reporting delay) | 17.5% vs 4.7% of laundering payments flagged (3.7x) | `05` |
+
+The 15% first-time-payee share, Zipf payee popularity, 3 identifiers per account and the 20/30/50 tier split are assumptions (see `03_payment_data.ipynb`).
+
+## What is borrowed and what is ours
+
+**Borrowed:**
+- the OPRF (RFC 9497) and its threshold form (Jarecki et al., ACNS 2017);
+- OPRF plus a local filter (Kales et al., USENIX Security 2019);
+- the rule for spreading false-positive rate across filters (Dayan et al. 2017; Vaidya et al. 2021; Mersy et al. 2024);
+- exception lists (Chazelle et al. 2004).
+
+The closest work is Scarlet Pets (Asif et al., IEEE Transactions on Privacy 2024). There, banks share one PRF key and put keyed flagged accounts into Bloom filters that the payment network uses as model inputs.
+
+**Ours:**
+- no bank and no single agency can read the list;
+- the check runs on the payer's side at UPI's payee-lookup step and is measured against NPCI's limits;
+- tier false-positive rates are set from fraud volume and RBI's warning rule;
+- the exception list and weekly key change act as guarantees for innocent payees;
+- a wrong flag is removed by changing the key.
 
 ## Open questions
 
-- Who should hold the key shares (RBIH or IDPIC, NPCI, a bank-consortium node), and whether that
-  is legally workable.
-- Where the lookup sits in practice: the bank's UPI switch, the PSP app's backend, or both.
-- DPDP: section 17(1)(c) largely exempts processing for fraud prevention, so we frame privacy as a
-  security safeguard under section 8(5), not as a compliance requirement.
-
-## Status
-
-| Done | In progress |
-|---|---|
-| Bloom filter, learned BF, sandwiched and partitioned LBF from scratch, honest memory accounting, zero-false-negative validation, random-key ablation (this repository) | Synthetic payment network, keyed filter with tiers and the exception list, the measurements above |
+- Who holds the key shares, and under what legal basis.
+- Network latency between holders in different data centres (not measured yet).
+- How a cross-border version would work for UPI-PayNow or Project Nexus, with each country keeping its own key shares.
