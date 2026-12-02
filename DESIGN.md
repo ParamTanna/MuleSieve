@@ -30,7 +30,7 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 
    | Tier | Source | Action |
    |---|---|---|
-   | Confirmed | Linked to an NCRP complaint | Hold |
+   | Confirmed | Linked to an NCRP complaint | Stop the payment, show the reason |
    | Suspected | Flagged by the account's own bank | Cooling-off delay |
    | Registry-only | | Specific warning |
 
@@ -41,10 +41,10 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 
    `f_tier = (false alarms accepted per real case) x (real cases per day) / (lookups per day)`
 
-   With 1 false warning per 10 real cases, 1 false cooling-off per 100, and exact 64-bit tokens for holds, the whole list (96 lakh identifiers) needs about 41 MB per bank. (`04_false_alarms.ipynb`)
+   With 1 false warning per 10 real cases, 1 false cooling-off per 100, and exact 64-bit tokens for confirmed flags, the whole list (96 lakh identifiers) needs about 41 MB per bank. (`04_false_alarms.ipynb`)
 5. **Exception list.** Lookups are very skewed, and a false positive is the same payee every time. The list builder looks up the 1 lakh most-paid genuine payees through the OPRF and keeps the few that collide in a small exact "not flagged" list. This is the standard exception-list technique (Chazelle et al., SODA 2004).
 6. **Weekly key change.** A new key changes which innocent payees collide, so a wrongly matched payee is cleared within about a week instead of staying flagged. The same mechanism removes a wrongly flagged account: rebuild the list without it under the new key, and old copies stop matching. Re-tokenising 96 lakh identifiers costs about 19 CPU-minutes per key holder.
-7. **Actions.** A hold covers the payment amount only, comes with same-day notice and a review deadline, and lifts automatically. This follows RBI's draft debit-hold directions (11 Sep 2026) and recent High Court rulings that a "mule" label alone does not justify freezing an account.
+7. **Actions.** Only confirmed flags stop a payment, and the customer sees the reason and a way to ask for review. PhonePe already declines payments to DoT's very-high-risk numbers, so this is existing practice. We follow the principles RBI's draft debit-hold directions (11 Sep 2026) set for mule accounts: limited, notified, time-bound. We also follow recent High Court rulings that a "mule" label alone does not justify freezing an account.
 8. **Metering.** A bank can still test one account by paying it. MuleSieve stops bulk copying of the list, not single checks. Lookups are therefore counted and capped per bank, as Brazil's Pix directory does with a token bucket.
 
 ## Threat model

@@ -57,7 +57,7 @@ The other idea we started with was a learned Bloom filter. Our earlier repositor
 
 | Tier | Where the flag comes from | Action when a payee matches |
 |---|---|---|
-| Confirmed | Linked to an NCRP fraud complaint | Hold the payment amount, with same-day notice and a review deadline |
+| Confirmed | Linked to an NCRP fraud complaint | Stop the payment and show the reason, with a way to ask for review |
 | Suspected | Flagged by the account's own bank (new account, money in and straight out) | Cooling-off delay |
 | Registry-only | Weaker signal | A specific warning that says why |
 
@@ -76,10 +76,10 @@ sequenceDiagram
     H1-->>Bank: k1·X
     H2-->>Bank: k2·X
     Note over Bank: λ1·k1·X + λ2·k2·X = k·X<br/>unblind with r⁻¹ to get k·P<br/>token T = H(id, k·P)
-    Note over Bank: look T up in the local tiers:<br/>pass / warn / cooling-off / hold
+    Note over Bank: look T up in the local tiers:<br/>pass / warn / cooling-off / stop
 ```
 
-**Storage, sized by fraud volume.** Holds are stored as exact 64-bit tokens, so a hold never fires by chance. The warning and cooling-off tiers are Bloom filters. Each filter's false-positive rate is set from how many false alarms we accept per real fraud case:
+**Storage, sized by fraud volume.** Confirmed flags are stored as exact 64-bit tokens, so a payment is never stopped by chance. The warning and cooling-off tiers are Bloom filters. Each filter's false-positive rate is set from how many false alarms we accept per real fraud case:
 
 ```
 f_tier = (false alarms accepted per real case) x (real cases per day) / (lookups per day)
@@ -132,7 +132,7 @@ At the rates usually chosen for Bloom filters, wrongful warnings would swamp rea
 
 | Tier | Storage | False-positive rate | Bits per identifier | MB per bank | Wrongful alarms a day, all UPI |
 |---|---|---:|---:|---:|---:|
-| Confirmed (hold) | Exact 64-bit tokens | ~10^-13 | 64 | 15.4 | ~0 |
+| Confirmed (stop) | Exact 64-bit tokens | ~10^-13 | 64 | 15.4 | ~0 |
 | Suspected (cooling-off) | Bloom filter | 5.3 x 10^-7 | 30.0 | 10.8 | 66 |
 | Registry-only (warning) | Bloom filter | 5.3 x 10^-6 | 25.2 | 15.2 | 658 |
 | **Total, 96 lakh identifiers** | | | | **41.4** | |
