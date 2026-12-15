@@ -108,6 +108,22 @@ def start(cfg_path: Path, logs: Path) -> list[subprocess.Popen]:
     return procs
 
 
+def stop(procs: list[subprocess.Popen]):
+    """Stop the services and their worker pools. On Windows, terminating a
+    process leaves its multiprocessing workers running, so kill the tree."""
+    for p in procs:
+        if p.poll() is None:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+            else:
+                p.terminate()
+    for p in procs:
+        try:
+            p.wait(timeout=5)
+        except Exception:
+            p.kill()
+
+
 def rebuild(cfg: dict, remove=None, note="", poll=0.5) -> dict:
     hdr = {"authorization": f"Bearer {cfg['admin_secret']}"}
     r = httpx.post(f"{cfg['builder_url']}/admin/rebuild", headers=hdr,
@@ -169,13 +185,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        for p in procs:
-            p.terminate()
-        for p in procs:
-            try:
-                p.wait(timeout=5)
-            except Exception:
-                p.kill()
+        stop(procs)
 
 
 if __name__ == "__main__":

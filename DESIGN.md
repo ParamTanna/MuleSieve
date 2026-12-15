@@ -1,6 +1,6 @@
 # MuleSieve: design note
 
-*Param Tanna and Heet Panchal, IIT Gandhinagar. First written November 2026, updated 2 December 2026 after the first round of measurements.*
+*Param Tanna and Heet Panchal, IIT Gandhinagar. First written November 2026, updated 2 December 2026 after the first round of measurements, and 16 December 2026 after building the working system (see README section 5 and DECISIONS.md).*
 
 MuleSieve lets a bank check a payee against India's flagged mule accounts at the moment of payment, without the bank holding a readable copy of the list and without any central party seeing who is being paid.
 
@@ -43,8 +43,8 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 
    With 1 false warning per 10 real cases, 1 false cooling-off per 100, and exact 64-bit tokens for confirmed flags, the whole list (96 lakh identifiers) needs about 41 MB per bank. (`04_false_alarms.ipynb`)
 5. **Exception list.** Lookups are very skewed, and a false positive is the same payee every time. The list builder looks up the 1 lakh most-paid genuine payees through the OPRF and keeps the few that collide in a small exact "not flagged" list. This is the standard exception-list technique (Chazelle et al., SODA 2004).
-6. **Weekly key change.** A new key changes which innocent payees collide, so a wrongly matched payee is cleared within about a week instead of staying flagged. The same mechanism removes a wrongly flagged account: rebuild the list without it under the new key, and old copies stop matching. Re-tokenising 96 lakh identifiers costs about 19 CPU-minutes per key holder.
-7. **Actions.** Only confirmed flags stop a payment, and the customer sees the reason and a way to ask for review. PhonePe already declines payments to DoT's very-high-risk numbers, so this is existing practice. We follow the principles RBI's draft debit-hold directions (11 Sep 2026) set for mule accounts: limited, notified, time-bound. We also follow recent High Court rulings that a "mule" label alone does not justify freezing an account.
+6. **Weekly key change.** A new key changes which innocent payees collide, so a wrongly matched payee is cleared within about a week instead of staying flagged. A wrongly flagged account is removed at once by a signed correction under the same key (DECISIONS.md, D10), and the next key change makes old copies stop matching it. Re-tokenising 96 lakh identifiers costs about 19 CPU-minutes per key holder.
+7. **Actions.** Only confirmed flags stop a payment, and the customer sees the reason and a way to ask for review. PhonePe already declines payments to DoT's very-high-risk numbers, so this is existing practice. We follow the principles of RBI's final debit-hold directions (27 Nov 2026, effective 1 Jul 2027): no mechanical holds, notice with reasons, time limits. We also follow recent High Court rulings that a "mule" label alone does not justify freezing an account.
 8. **Metering.** A bank can still test one account by paying it. MuleSieve stops bulk copying of the list, not single checks. Lookups are therefore counted and capped per bank, as Brazil's Pix directory does with a token bucket.
 
 ## Threat model
@@ -55,7 +55,9 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 | Insider bulk-checks accounts | Unlimited offline checks | Each check is an online, metered lookup |
 | Central party learns who pays whom | Sees every payee checked | Holders see blinded points only |
 | One key holder turns bad | n/a | Needs a second holder to evaluate anything |
-| Wrongly flagged account must be cleared | Copies cannot be recalled | Rebuild and change the key |
+| Wrongly flagged account must be cleared | Copies cannot be recalled | Signed correction reaches every bank in seconds; the next key change retires old copies |
+| Someone serves a bank a forged, altered or older list | n/a | Ed25519 signature, SHA-256 digest and version checks; the bank keeps its current list |
+| A key holder returns a wrong answer | n/a | DLEQ proof fails; the bank asks the third holder |
 
 ## Results so far (1 to 2 December 2026)
 
@@ -93,5 +95,5 @@ The closest work is Scarlet Pets (Asif et al., IEEE Transactions on Privacy 2024
 ## Open questions
 
 - Who holds the key shares, and under what legal basis.
-- Network latency between holders in different data centres (not measured yet).
+- Network latency between holders in different data centres (not measured yet; the working system ran on one laptop).
 - How a cross-border version would work for UPI-PayNow or Project Nexus, with each country keeping its own key shares.

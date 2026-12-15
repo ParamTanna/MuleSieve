@@ -27,7 +27,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI, Response
 
-from demo.run_local import make_config, rebuild, start, wait_ok
+from demo.run_local import make_config, rebuild, start, stop, wait_ok
 from mulesieve.identifiers import encode
 
 PORT = 9100
@@ -66,13 +66,7 @@ def system():
         assert j["status"] == "done", j
         yield cfg
     finally:
-        for p in procs:
-            p.terminate()
-        for p in procs:
-            try:
-                p.wait(timeout=5)
-            except Exception:
-                p.kill()
+        stop(procs)
         shutil.rmtree(state, ignore_errors=True)
 
 
