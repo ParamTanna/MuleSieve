@@ -1,0 +1,9 @@
+# Running system (mulesieve/, services/, demo/). Tested with Python 3.13.1 on Windows 11.
+rbcl==1.1.2            # libsodium bindings: ristretto255 for the OPRF
+cryptography==46.0.7   # Ed25519 signatures on the list manifest
+numpy==2.5.5           # token arrays and Bloom filters
+fastapi==0.129.0
+uvicorn==0.40.0
+httpx==0.28.1
+orjson==3.11.8
+pytest==9.2.0          # tests/
