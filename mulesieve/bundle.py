@@ -54,7 +54,7 @@ class TierIndex:
         if reason is not None:
             return Lookup(TIER_ACTION["confirmed"], "confirmed", reason, "exact 64-bit token set")
         if self.exceptions.lookup(e) is not None:
-            return Lookup(CLEAR, None, None, "exception list (known genuine payee)")
+            return Lookup(CLEAR, None, None, "exception list (known not to be flagged)")
         for tier in ("suspected", "reported"):
             for code in TIER_SOURCES[tier]:
                 bf = self.blooms.get(code)

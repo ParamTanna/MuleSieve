@@ -50,7 +50,7 @@ from fastapi.responses import FileResponse, ORJSONResponse, Response
 
 from mulesieve import config as cfgmod
 from mulesieve import dkg
-from mulesieve.builder import BLOOM_SLOT, Scale, build_index, tokenise_all
+from mulesieve.builder import BLOOM_SLOT, Scale, apply_correction, build_index, tokenise_all
 from mulesieve.bundle import load_private_key, make_manifest
 from mulesieve.client import bulk_tokenise
 from mulesieve.filters import slot_bytes
@@ -75,7 +75,7 @@ def build_app(cfg: dict) -> FastAPI:
     additions_file = sdir / "additions.json"              # flags added by fast correction
     S = {
         "manifest": None, "bundle": None, "epoch": 0, "version": 0, "pubs": None,
-        "src": None, "rec": None, "pop": None,              # current epoch's tokens (builder only)
+        "src": None, "rec": None, "pop": None, "index": None,   # current epoch's tokens (builder only)
         "jobs": {}, "history": [], "busy": False,
         "corrections": json.loads(corrections_file.read_text()) if corrections_file.exists() else [],
         "additions": json.loads(additions_file.read_text()) if additions_file.exists() else [],
@@ -119,9 +119,12 @@ def build_app(cfg: dict) -> FastAPI:
         return pubs, commitments
 
     def publish(http: httpx.Client, job: dict, t: dict, epoch: int, version: int, src, rec, pop, pubs,
-                commitments):
-        job["stage"] = "building tiers, Bloom filters and exception list"
-        idx, stats = build_index(epoch, src, rec, pop)
+                commitments, prebuilt=None):
+        if prebuilt is None:
+            job["stage"] = "building tiers, Bloom filters and exception list"
+            idx, stats = build_index(epoch, src, rec, pop)
+        else:
+            idx, stats = prebuilt
         idx.header["version"] = version
         bundle = idx.to_bytes()
         t["built"] = time.time()
@@ -130,7 +133,7 @@ def build_app(cfg: dict) -> FastAPI:
         (sdir / f"manifest_{epoch}.json").write_text(json.dumps(manifest))
         with lock:
             S.update(manifest=manifest, bundle=bundle, epoch=epoch, version=version,
-                     pubs={int(k): v for k, v in pubs.items()}, src=src, rec=rec, pop=pop)
+                     pubs={int(k): v for k, v in pubs.items()}, src=src, rec=rec, pop=pop, index=idx)
         t["published"] = time.time()
         job["stage"] = "waiting for every bank to switch"
         for b in cfg["banks"].values():
@@ -226,20 +229,22 @@ def build_app(cfg: dict) -> FastAPI:
                 toks = bulk_tokenise(xs_rm + xs_add, epoch, holders, (1, 2), pubs, cfg["builder_api_key"])
                 t["tokenised"] = time.time()
                 src, rec = S["src"], S["rec"]
-                keep = np.ones(len(src), bool)
+                job["stage"] = "applying the change to the token list"
                 rec64 = np.ascontiguousarray(rec[:, 0:8]).view("<u8").ravel()
-                found = 0
-                for e in toks[:len(xs_rm)]:
-                    hit = rec64 == np.frombuffer(e[0:8], "<u8")[0]
-                    found += int(hit.sum())
-                    keep &= ~hit
-                src, rec = src[keep], rec[keep]
+                rm64 = np.array([np.frombuffer(e[0:8], "<u8")[0] for e in toks[:len(xs_rm)]], np.uint64)
+                hit = np.isin(rec64, rm64)
+                found = int(hit.sum())
+                removed_src, removed_rec = src[hit], rec[hit]
+                src, rec = src[~hit], rec[~hit]
+                new_src = np.array([int(c["source"]) for c in add], np.uint8)
+                new_rec = np.frombuffer(b"".join(
+                    e[0:8] + (slot_bytes(e, BLOOM_SLOT[s]) if s in BLOOM_SLOT else bytes(16))
+                    for e, s in zip(toks[len(xs_rm):], new_src)), np.uint8).reshape(-1, 24)
                 if xs_add:
-                    new_src = np.array([int(c["source"]) for c in add], np.uint8)
-                    new_rec = np.frombuffer(b"".join(
-                        e[0:8] + (slot_bytes(e, BLOOM_SLOT[s]) if s in BLOOM_SLOT else bytes(16))
-                        for e, s in zip(toks[len(xs_rm):], new_src)), np.uint8).reshape(-1, 24)
                     src, rec = np.concatenate([src, new_src]), np.concatenate([rec, new_rec])
+                # Only what changed is rebuilt; Bloom filters are not (D10)
+                prebuilt = apply_correction(S["index"], src, removed_src, removed_rec, new_src, new_rec, S["pop"])
+                prebuilt[0].header["version"] = version
                 job["rows_removed"] = found
                 record_corrections(remove, note, epoch)
                 if xs_add:
@@ -247,7 +252,7 @@ def build_app(cfg: dict) -> FastAPI:
                         S["additions"] += [[x.decode(), int(c["source"])] for x, c in zip(xs_add, add)]
                         additions_file.write_text(json.dumps(S["additions"]))
                 stats, bundle, switched, _ = publish(http, job, t, epoch, version, src, rec, S["pop"], pubs,
-                                                     commitments)
+                                                     commitments, prebuilt=prebuilt)
             finish_job(job, t, epoch, version, stats, bundle, switched, note, remove + add, "correction")
         except Exception as e:
             job.update({"status": "failed", "error": f"{type(e).__name__}: {e}"})

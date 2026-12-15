@@ -22,7 +22,7 @@ import numpy as np
 from . import synth
 from .bundle import TierIndex
 from .client import bulk_tokenise
-from .filters import BloomFilter, ExactSet, slot_bytes, tier_fpr
+from .filters import BloomFilter, ExactSet, slot_bytes, tier_fpr, to_u64
 from .policy import (FALSE_PER_REAL_CASE, LOOKUPS_PER_DAY, REAL_CASES_PER_DAY, SOURCES,
                      TIER_SOURCES)
 
@@ -125,6 +125,63 @@ def tokenise_all(scale: Scale, epoch: int, urls: dict[int, str], pubs: dict[int,
     rec = np.frombuffer(b"".join(flagged_rec), np.uint8).reshape(-1, REC)
     pop = np.frombuffer(b"".join(popular), np.uint8).reshape(-1, 120)
     return src, rec, pop
+
+
+def apply_correction(prev: TierIndex, src: np.ndarray, removed_src: np.ndarray, removed_rec: np.ndarray,
+                     added_src: np.ndarray, added_rec: np.ndarray, pop: np.ndarray) -> tuple[TierIndex, dict]:
+    """Same-key correction without rebuilding the Bloom filters (DECISIONS.md, D10).
+
+    - Confirmed tier: the exact set is rebuilt (a sort of ~19 lakh integers).
+    - A removed Bloom-tier identifier goes into the exception list, which every
+      lookup checks before the Bloom filters. Bloom filters cannot delete, and
+      the exception list already means "known not to be flagged".
+    - An added Bloom-tier identifier sets its bits in a copy of the filter.
+    The next key change rebuilds everything from the corrected rows.
+    src is the full corrected source array, for the counts only.
+    """
+    conf = set(TIER_SOURCES["confirmed"])
+    rm64 = to_u64(np.ascontiguousarray(removed_rec[:, 0:8])) if len(removed_rec) else np.zeros(0, np.uint64)
+    add64 = to_u64(np.ascontiguousarray(added_rec[:, 0:8])) if len(added_rec) else np.zeros(0, np.uint64)
+    # confirmed
+    keys, reasons = prev.confirmed.keys, prev.confirmed.reasons
+    keep = ~np.isin(keys, rm64)
+    a_conf = np.isin(added_src, list(conf))
+    confirmed = ExactSet.build(np.concatenate([keys[keep], add64[a_conf]]),
+                               np.concatenate([reasons[keep], added_src[a_conf]]))
+    # Bloom tiers
+    blooms = dict(prev.blooms)
+    for code in blooms:
+        m = added_src == code
+        if m.any():
+            blooms[code] = blooms[code].with_added(np.ascontiguousarray(added_rec[m, 8:24]))
+    # exceptions: old ones + removed Bloom-tier identifiers - anything just added
+    r_bloom = rm64[~np.isin(removed_src, list(conf))] if len(rm64) else rm64
+    exc = np.union1d(prev.exceptions.keys, r_bloom)
+    exc = exc[~np.isin(exc, add64)]
+    # popular genuine payees that the grown filters now match by chance
+    hits = np.zeros(len(pop), bool)
+    for code in set(int(c) for c in added_src) & set(blooms):
+        s_ = prev.slots[code]
+        hits |= blooms[code].contains_many(np.ascontiguousarray(pop[:, 8 + 16 * s_: 24 + 16 * s_]))
+    if hits.any():
+        hits &= ~confirmed.contains_many(np.ascontiguousarray(pop[:, 0:8]))
+        exc = np.union1d(exc, to_u64(np.ascontiguousarray(pop[hits, 0:8])))
+    exceptions = ExactSet.build(exc)
+    idx = TierIndex(prev.epoch, confirmed, blooms, dict(prev.slots), exceptions)
+    stats = dict(prev.header.get("stats", {}))
+    stats.update({
+        "identifiers": int(len(src)),
+        "by_source": {SOURCES[c].key: int((src == c).sum()) for c in SOURCES},
+        "confirmed_entries": int(len(confirmed.keys)),
+        "exception_entries": int(len(exceptions.keys)),
+        "mb_confirmed": round(confirmed.nbytes / 1e6, 3),
+        "mb_total": round(idx.nbytes / 1e6, 3),
+        "correction": {"removed": int(len(rm64)), "added": int(len(add64)),
+                       "removed_via_exception_list": int(len(r_bloom))},
+    })
+    idx.header.update({k: v for k, v in prev.header.items() if k != "stats"})
+    idx.header["stats"] = stats
+    return idx, stats
 
 
 def build_index(epoch: int, src: np.ndarray, rec: np.ndarray, pop: np.ndarray,

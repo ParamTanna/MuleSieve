@@ -190,6 +190,16 @@ class BloomFilter:
                              (np.uint8(1) << (pos & np.uint64(7)).astype(np.uint8)))
         return bf
 
+    def with_added(self, h16: np.ndarray) -> "BloomFilter":
+        """A copy with a few more members. Used for fast corrections; the
+        filter is re-sized at the next key change (DECISIONS.md, D10)."""
+        bf = BloomFilter(self.bits.copy(), self.m, self.k, self.n + len(h16), self.target_fpr)
+        if len(h16):
+            pos = bf._positions(h16)
+            np.bitwise_or.at(bf.bits, pos >> np.uint64(3),
+                             (np.uint8(1) << (pos & np.uint64(7)).astype(np.uint8)))
+        return bf
+
     def _positions(self, h16: np.ndarray) -> np.ndarray:
         """k independent-looking positions per item from its 16 random bytes."""
         h1 = to_u64(h16[:, 0:8])
