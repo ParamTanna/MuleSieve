@@ -1,0 +1,95 @@
+{
+  "machine": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel | 18 logical CPUs | Windows-11-10.0.26300-SP0",
+  "scale": {
+    "accounts": 100000,
+    "popular": 10000,
+    "seed": 20261201
+  },
+  "note": "all parties and the load generator on one laptop",
+  "sequential": {
+    "n": 500,
+    "p50_ms": 7.68,
+    "p95_ms": 10.14,
+    "p99_ms": 11.93,
+    "mean_ms": 7.91,
+    "bank_compute_ms_median": {
+      "ms_blind": 0.166,
+      "ms_finalize": 0.313,
+      "ms_lookup": 0.257
+    }
+  },
+  "holder2_offline": {
+    "n": 200,
+    "p50_ms": 8.76,
+    "p95_ms": 12.11,
+    "p99_ms": 14.87,
+    "mean_ms": 9.13,
+    "bank_compute_ms_median": {
+      "ms_blind": 0.164,
+      "ms_finalize": 0.314,
+      "ms_lookup": 0.268
+    }
+  },
+  "load": [
+    {
+      "n": 501,
+      "p50_ms": 12.28,
+      "p95_ms": 15.35,
+      "p99_ms": 17.8,
+      "mean_ms": 12.58,
+      "offered_per_s": 50,
+      "achieved_per_s": 49.9,
+      "status": {
+        "200": 501
+      },
+      "decisions": {
+        "CLEAR": 501
+      }
+    },
+    {
+      "n": 1001,
+      "p50_ms": 10.34,
+      "p95_ms": 17.05,
+      "p99_ms": 22.78,
+      "mean_ms": 11.25,
+      "offered_per_s": 100,
+      "achieved_per_s": 100.0,
+      "status": {
+        "200": 1001
+      },
+      "decisions": {
+        "CLEAR": 1001
+      }
+    },
+    {
+      "n": 2000,
+      "p50_ms": 13.05,
+      "p95_ms": 22.62,
+      "p99_ms": 27.83,
+      "mean_ms": 13.96,
+      "offered_per_s": 200,
+      "achieved_per_s": 199.8,
+      "status": {
+        "200": 2000
+      },
+      "decisions": {
+        "CLEAR": 2000
+      }
+    },
+    {
+      "n": 3974,
+      "p50_ms": 7485.21,
+      "p95_ms": 20125.95,
+      "p99_ms": 22276.06,
+      "mean_ms": 8356.05,
+      "offered_per_s": 400,
+      "achieved_per_s": 151.5,
+      "status": {
+        "200": 3974
+      },
+      "decisions": {
+        "CLEAR": 3974
+      }
+    }
+  ]
+}
