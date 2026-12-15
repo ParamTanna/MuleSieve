@@ -23,6 +23,7 @@ import argparse
 import asyncio
 import json
 import os
+import random
 import threading
 import time
 from collections import deque
@@ -61,6 +62,7 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         "epochs": {},            # epoch -> HolderKeyState
         "pending": {},           # epoch -> {"received": {dealer: share_hex}, "commitments": {dealer: (C0,C1)}}
         "down": False,
+        "net_delay": {"rtt_ms": {}, "jitter": 0.0},   # modelled network delay per client (bench only)
         "audit": deque(maxlen=300),
         "last_seen": deque(maxlen=5),          # demo only: shows what a holder actually receives
         "eval_ms": deque(maxlen=5000),
@@ -172,6 +174,17 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         audit("outage" if S["down"] else "restored")
         return {"down": S["down"]}
 
+    @app.post("/admin/net-delay")
+    async def set_net_delay(req: Request):
+        """Benchmark only: add a round-trip delay per calling institution, to model
+        a holder in another region. {"rtt_ms": {"DEMO-BANK-A": 22}, "jitter": 0.1}
+        adds 22 ms plus an exponential tail with mean 10% of it."""
+        require(req, admin_secret)
+        body = orjson.loads(await req.body() or b"{}")
+        S["net_delay"] = {"rtt_ms": {k: float(v) for k, v in body.get("rtt_ms", {}).items()},
+                          "jitter": float(body.get("jitter", 0.0))}
+        return S["net_delay"]
+
     # ------------------------------------------------------------ evaluation
     @app.post("/v1/evaluate")
     async def evaluate(req: Request):
@@ -181,6 +194,10 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         client = clients.get(key)
         if client is None:
             raise HTTPException(401, "unknown client")
+        rtt = S["net_delay"]["rtt_ms"].get(client["id"], 0.0)
+        if rtt:
+            j = S["net_delay"]["jitter"]
+            await asyncio.sleep((rtt + (random.expovariate(1 / (j * rtt)) if j else 0.0)) / 1e3)
         body = orjson.loads(await req.body())
         epoch = int(body["epoch"])
         elements = [bytes.fromhex(e) for e in body["elements"]]
@@ -241,6 +258,7 @@ def main():
     cfg = cfgmod.load(a.config)
     url = cfg["holders"][str(a.holder)]["url"]
     host, port = url.split("//")[1].split(":")
+    host = os.environ.get("MULESIEVE_BIND") or cfg.get("bind", host)     # 0.0.0.0 on a cloud machine
     uvicorn.run(build_app(cfg, a.holder), host=host, port=int(port), log_level="warning",
                 access_log=False)
 

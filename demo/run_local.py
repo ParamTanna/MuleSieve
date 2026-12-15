@@ -92,7 +92,7 @@ def wait_ok(url: str, timeout: float = 60):
     raise RuntimeError(f"{url} did not come up")
 
 
-def start(cfg_path: Path, logs: Path) -> list[subprocess.Popen]:
+def start(cfg_path: Path, logs: Path, skip_holders=()) -> list[subprocess.Popen]:
     logs.mkdir(exist_ok=True)
     env = {**os.environ, "MULESIEVE_CONFIG": str(cfg_path), "PYTHONPATH": str(ROOT)}
     specs = [("holder1", ["services.keyholder", "--holder", "1"]),
@@ -101,6 +101,7 @@ def start(cfg_path: Path, logs: Path) -> list[subprocess.Popen]:
              ("builder", ["services.listbuilder"]),
              ("bank_a", ["services.bank", "--bank", "DEMO-BANK-A"]),
              ("psp_sg", ["services.bank", "--bank", "DEMO-PSP-SG"])]
+    specs = [s for s in specs if not (s[0].startswith("holder") and int(s[0][-1]) in skip_holders)]
     procs = []
     for name, args in specs:
         f = open(logs / f"{name}.log", "w")
@@ -149,6 +150,10 @@ def main():
     ap.add_argument("--state", default=str(ROOT / "demo_state"))
     ap.add_argument("--keep", action="store_true", help="reuse existing keys and bundle")
     ap.add_argument("--exit-after-build", action="store_true")
+    ap.add_argument("--remote-holder", action="append", default=[], metavar="N=URL",
+                    help="key holder N runs on another machine at URL (see DEPLOY_TWO_REGIONS.md)")
+    ap.add_argument("--config-only", action="store_true", help="write the config and exit")
+    ap.add_argument("--port-base", type=int, default=8100)
     a = ap.parse_args()
     state = Path(a.state)
     if not a.keep and state.exists():
@@ -156,9 +161,19 @@ def main():
     cfg_path = state / "config.json"
     if not cfg_path.exists():
         popular = a.popular or min(100_000, max(10_000, a.accounts // 10))
-        make_config(state, a.accounts, popular)
+        make_config(state, a.accounts, popular, port_base=a.port_base)
     cfg = json.loads(cfg_path.read_text())
-    procs = start(cfg_path, state / "logs")
+    remote = {}
+    for item in a.remote_holder:
+        n, url = item.split("=", 1)
+        remote[int(n)] = url.rstrip("/")
+        cfg["holders"][n]["url"] = remote[int(n)]
+    if remote:
+        cfg_path.write_text(json.dumps(cfg, indent=2))
+    if a.config_only:
+        print("wrote", cfg_path)
+        return
+    procs = start(cfg_path, state / "logs", skip_holders=set(remote))
     try:
         for h in cfg["holders"].values():
             wait_ok(h["url"] + "/health")

@@ -19,6 +19,7 @@ def load(path: str | None = None) -> dict:
 
 
 def state_dir(cfg: dict, name: str) -> Path:
-    p = Path(cfg["state_dir"]) / name
+    # MULESIEVE_STATE lets a service on another machine keep its files locally
+    p = Path(os.environ.get("MULESIEVE_STATE") or cfg["state_dir"]) / name
     p.mkdir(parents=True, exist_ok=True)
     return p
