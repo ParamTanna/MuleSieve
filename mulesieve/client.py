@@ -211,22 +211,37 @@ def bulk_tokenise(xs: list[bytes], epoch: int, urls: dict[int, str], pair: tuple
     blinds = [blind(x) for x in xs]
     B = [b[1] for b in blinds]
     body = orjson.dumps({"epoch": epoch, "elements": [b.hex() for b in B]})
-    partial = {}
+    # Any two of the three holders will do (D5). Start with `pair`; if one fails
+    # (down, error, bad proof), use the third, and keep retrying for a while so
+    # a holder restart does not kill a long build.
+    order = list(pair) + [h for h in sorted(urls) if h not in pair]
+    partial, errors = {}, {}
     with httpx.Client(timeout=120) as http:
-        for h in pair:
-            for attempt in range(20):
-                r = http.post(f"{urls[h]}/v1/evaluate", content=body,
-                              headers={"authorization": f"Bearer {api_key}",
-                                       "content-type": "application/json"})
-                if r.status_code == 429:
-                    time.sleep(float(r.headers.get("retry-after", "1")))
+        for round_no in range(15):
+            for h in order:
+                if h in partial or len(partial) == 2:
                     continue
-                r.raise_for_status()
+                try:
+                    for _ in range(20):
+                        r = http.post(f"{urls[h]}/v1/evaluate", content=body,
+                                      headers={"authorization": f"Bearer {api_key}",
+                                               "content-type": "application/json"})
+                        if r.status_code != 429:
+                            break
+                        time.sleep(float(r.headers.get("retry-after", "1")))
+                    r.raise_for_status()
+                    d = orjson.loads(r.content)
+                    Z = [bytes.fromhex(z) for z in d["evaluated"]]
+                    if not verify_proof(GENERATOR, bytes.fromhex(pubs[h]), B, Z, bytes.fromhex(d["proof"])):
+                        raise RuntimeError(f"holder {h} returned a value that fails its proof")
+                    partial[h] = Z
+                except Exception as e:
+                    errors[h] = f"{type(e).__name__}: {e}"
+            if len(partial) == 2:
                 break
-            d = orjson.loads(r.content)
-            Z = [bytes.fromhex(z) for z in d["evaluated"]]
-            if not verify_proof(GENERATOR, bytes.fromhex(pubs[h]), B, Z, bytes.fromhex(d["proof"])):
-                raise RuntimeError(f"holder {h} returned a value that fails its proof")
-            partial[h] = Z
+            time.sleep(min(2 * (round_no + 1), 10))
+    if len(partial) < 2:
+        raise RuntimeError(f"fewer than two key holders answered: {errors}")
+    pair = tuple(sorted(partial))
     return [expand(combine_and_finalize(x, blinds[i][0], {h: partial[h][i] for h in pair}))
             for i, x in enumerate(xs)]

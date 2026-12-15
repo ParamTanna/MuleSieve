@@ -148,6 +148,9 @@ def test_one_holder_down_then_two(system):
         httpx.post(h2 + "/admin/down", headers=admin(system), json={"down": True})
         r = screen(system, "vpa", "fresh.payee.1@okdemo")
         assert r["decision"] == "CLEAR" and r["trace"]["hedged"] and r["trace"]["used_holders"] == [1, 3]
+        # The list builder also falls back to holder 3 (it normally uses 1 and 2)
+        job(system, "/admin/correct", {"add": [{"kind": "vpa", "value": "while.down@paydemo", "source": 5}]})
+        assert screen(system, "vpa", "while.down@paydemo")["decision"] == "WARN"
         httpx.post(h3 + "/admin/down", headers=admin(system), json={"down": True})
         assert screen(system, "vpa", "fresh.payee.2@okdemo")["decision"] == "UNSCREENED"
     finally:
