@@ -35,7 +35,9 @@ from mulesieve.bundle import new_signing_key, private_key_bytes, public_key_hex
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1") -> dict:
+def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1", port_base: int = 8100) -> dict:
+    """Ports: builder port_base, holders +1..+3, Bank A +101, PSP SG +201."""
+    P = port_base
     state.mkdir(parents=True, exist_ok=True)
     (state / "builder").mkdir(exist_ok=True)
     sk = new_signing_key()
@@ -45,18 +47,18 @@ def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1
         "state_dir": str(state),
         "admin_secret": secrets.token_hex(16),
         "holder_peer_secret": secrets.token_hex(16),
-        "builder_url": f"http://{host}:8100",
+        "builder_url": f"http://{host}:{P}",
         "builder_api_key": keys["builder"],
         "builder_public_key": public_key_hex(sk),
         "holders": {
-            "1": {"name": "Key holder 1 (e.g. RBIH)", "url": f"http://{host}:8101"},
-            "2": {"name": "Key holder 2 (e.g. NPCI)", "url": f"http://{host}:8102"},
-            "3": {"name": "Key holder 3 (e.g. I4C)", "url": f"http://{host}:8103"},
+            "1": {"name": "Key holder 1 (e.g. RBIH)", "url": f"http://{host}:{P + 1}"},
+            "2": {"name": "Key holder 2 (e.g. NPCI)", "url": f"http://{host}:{P + 2}"},
+            "3": {"name": "Key holder 3 (e.g. I4C)", "url": f"http://{host}:{P + 3}"},
         },
         "banks": {
-            "DEMO-BANK-A": {"display": "Demo Bank A (payer's bank, India)", "url": f"http://{host}:8201",
+            "DEMO-BANK-A": {"display": "Demo Bank A (payer's bank, India)", "url": f"http://{host}:{P + 101}",
                             "api_key": keys["bank_a"], "country": "IN", "preferred_holders": [1, 2]},
-            "DEMO-PSP-SG": {"display": "Demo PSP Singapore (cross-border)", "url": f"http://{host}:8301",
+            "DEMO-PSP-SG": {"display": "Demo PSP Singapore (cross-border)", "url": f"http://{host}:{P + 201}",
                             "api_key": keys["psp_sg"], "country": "SG", "preferred_holders": [2, 3]},
         },
         # Institution-level allowances at the key holders (token buckets).
@@ -68,7 +70,7 @@ def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1
             keys["psp_sg"]: {"id": "DEMO-PSP-SG", "role": "bank", "capacity": 6_000, "refill_per_sec": 50},
             keys["bank_b"]: {"id": "DEMO-COOP-BANK-B", "role": "bank", "capacity": 3_000, "refill_per_sec": 20},
         },
-        "demo_insider_key": keys["bank_b"],          # used by demo/scrape_attempt.py only
+        "demo_insider_key": keys["bank_b"],          # used by the dashboard's insider test only
         "scale": {"accounts": accounts, "popular": popular, "seed": 20261201},
         "builder_workers": max(2, (os.cpu_count() or 4) - 4),
         "hedge_ms": 150, "deadline_ms": 1500, "poll_s": 5,
