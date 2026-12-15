@@ -73,6 +73,10 @@ Numbers marked *measured* come from `tests/`, `bench/` and `results/` in this re
 
 **Measured.** With holder 2 offline, the median lookup went from 7.7 ms to 8.8 ms (`results/system_benchmark.json`).
 
+**The list builder follows the same rule.** It tokenises the list in bulk through a pair of holders. If one fails, it uses the third, and keeps retrying for a while. The first version did not, and a single holder restart stopped a national-scale build an hour in. `tests/test_system.py` now runs a correction with a holder down.
+
+**Across regions (modelled).** `bench/bench_network.py` adds round-trip delays at the holders from Microsoft's published medians between Azure regions in India and Singapore; results are in `results/network_model.json`, labelled as modelled. The real measurement, with one holder on a cloud machine, is described in `DEPLOY_TWO_REGIONS.md` and has not been run yet.
+
 **Source.** Dean and Barroso, *The Tail at Scale* (CACM, 2013): hedged requests sent after a short delay cut tail latency at a small cost in extra load.
 
 ## D6. If screening cannot answer, the payment goes ahead
@@ -137,12 +141,20 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 ## D10. Two ways to change the list: correction and key change
 
 **Chosen.**
-- *Correction* (seconds). The list builder removes or adds identifiers, rebuilds the token list under the same key, signs it with a new version number, and every bank switches. Timings are in `results/national_scale.json`.
+- *Correction* (seconds). The list builder tokenises only the changed identifiers under the same key, changes only what they touch, signs the list with a new version number, and every bank switches. At national size (99.4 lakh identifiers) a correction took 0.81 s at the list builder and 0.08 s at each bank to verify and load the new list (`results/national_offline.json`).
+  - A removed confirmed identifier is taken out of the exact set, which is then re-sorted.
+  - A removed soft-tier identifier is put on the exception list. A Bloom filter cannot delete an item, and every lookup already checks the exception list ("known not to be flagged") before the Bloom filters.
+  - An added identifier goes into the exact set, or sets its bits in a copy of its Bloom filter.
+  - `tests/test_correction.py` checks that the result answers exactly as a full rebuild would.
 - *Key change* (scheduled, weekly). The holders run a new DKG, the list builder re-tokenises everything, every bank switches, and the holders delete the old shares. After that, an old copy of the list matches nothing.
 
 **Why both.** A wrongly flagged shopkeeper should not wait a week. RBI's final debit-hold directions give a bank 7 days to decide on a customer's explanation, and the correction path takes seconds once that decision is made. The key change is what makes deleted entries unrecoverable from old copies, and it also moves the Bloom filters' innocent collisions to different payees (notebook 04: 99.9% cleared within a week).
 
-**Caveat said plainly.** After a correction, an old copy of the list kept by someone still contains the removed token until the next key change. The weekly key change bounds that.
+**Considered.** *Rebuilding all filters on every correction.* That is what we did first. At national scale it means rebuilding filters over about 80 lakh identifiers for a one-line change. *Counting Bloom filters*, which can delete, cost about 4 times the memory. The exception list gives deletion for free because it already exists.
+
+**Caveats said plainly.**
+- After a correction, an old copy of the list kept by someone still contains the removed token until the next key change. The weekly key change bounds that.
+- Each correction still ships the whole signed list to every bank (about 41 MB at national scale). A signed delta of a few hundred bytes would be the next step; we have not built it.
 
 ## D11. The list is signed, and banks check it before loading it
 

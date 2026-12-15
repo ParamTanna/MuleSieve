@@ -106,7 +106,7 @@ async def s_correct(page):
     await page.wait_for_timeout(1500)
     await page.click("#remove")
     await page.wait_for_selector("#job .big", timeout=600_000)
-    await caption(page, "Every bank switched to the corrected, signed list in seconds, without changing the key.")
+    await caption(page, "Every bank switched to the corrected, signed list, without changing the key.")
     await page.wait_for_timeout(4000)
 
 
@@ -120,7 +120,7 @@ async def s_clear(page):
 async def s_leak(page):
     await zoomed(page, OPS)
     await page.evaluate("document.querySelector('#leak').scrollIntoView({block: 'center'})")
-    await caption(page, "An insider steals the bank's list and tests 20,000 phone numbers, 1,000 of them flagged.")
+    await caption(page, "An insider steals the bank's list and tests 20,000 phone numbers, some of them flagged.")
     await page.click("#leak")
     await page.wait_for_selector("#leakout table", timeout=600_000)
     await page.evaluate("document.querySelector('#leakout').scrollIntoView({block: 'center'})")

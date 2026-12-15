@@ -1,0 +1,68 @@
+{
+  "machine": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel | 18 logical CPUs",
+  "note": "real code path, random tokens in place of OPRF output (as notebook 04)",
+  "identifiers": 9944800,
+  "accounts": 3208000,
+  "fri_numbers": 320800,
+  "build_index_s": 18.2,
+  "stats": {
+    "identifiers": 9944800,
+    "by_source": {
+      "ncrp_complaint": 1923608,
+      "fri_very_high": 64060,
+      "bank_suspected": 2890120,
+      "fri_high": 95858,
+      "registry_reported": 4810272,
+      "fri_medium": 160882
+    },
+    "confirmed_entries": 1987668,
+    "exception_entries": 0,
+    "popular_checked": 100000,
+    "bloom": {
+      "bank_suspected": {
+        "n": 2890120,
+        "m_bits": 91049591,
+        "k": 22,
+        "target_fpr": 2.669870446289244e-07,
+        "bits_per_id": 31.5,
+        "mb": 11.381
+      },
+      "fri_high": {
+        "n": 95858,
+        "m_bits": 3019921,
+        "k": 22,
+        "target_fpr": 2.669870446289244e-07,
+        "bits_per_id": 31.5,
+        "mb": 0.377
+      },
+      "registry_reported": {
+        "n": 4810272,
+        "m_bits": 128488181,
+        "k": 19,
+        "target_fpr": 2.669870446289244e-06,
+        "bits_per_id": 26.71,
+        "mb": 16.061
+      },
+      "fri_medium": {
+        "n": 160882,
+        "m_bits": 4297361,
+        "k": 19,
+        "target_fpr": 2.669870446289244e-06,
+        "bits_per_id": 26.71,
+        "mb": 0.537
+      }
+    },
+    "mb_confirmed": 17.889,
+    "mb_total": 46.246
+  },
+  "serialise_s": 0.13,
+  "bundle_mb": 46.25,
+  "sign_s": 0.041,
+  "bank_verify_s": 0.043,
+  "bank_load_s": 0.052,
+  "lookup_ms_each": 0.1579,
+  "random_payees_flagged": 0,
+  "correction_builder_s": 0.81,
+  "correction_bank_verify_and_load_s": 0.08,
+  "correction_bundle_mb": 46.25
+}

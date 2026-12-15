@@ -228,3 +228,16 @@ def old_bundle(cfg):
     d = Path(cfg["state_dir"]) / "builder"
     m = json.loads((d / "manifest_1.json").read_text())
     return m, (d / "bundle_1.npz").read_bytes()
+
+
+def test_leak(system):
+    """A stolen copy of a bank's list: hashed list gives up everything, MuleSieve's
+    gives up only chance matches, two stolen key shares give up everything."""
+    r = httpx.post(system["builder_url"] + "/admin/leak-test", headers=admin(system), timeout=600).json()
+    print("\nleak test:", {k: (v["found"], v["of"]) for k, v in r.items() if isinstance(v, dict) and "found" in v})
+    truth = r["flagged_among_candidates"]
+    assert truth > 0
+    assert r["A_hashed_list"]["found"] == truth
+    assert r["B_bundle_only"]["found"] <= 2                 # expected about 0.2 at the soft tiers' rates
+    assert r["C_bundle_plus_one_share"]["found"] <= 2
+    assert r["D_bundle_plus_two_shares"]["found"] >= truth

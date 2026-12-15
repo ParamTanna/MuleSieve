@@ -4,7 +4,9 @@
 
 Team **Hash Me If You Can**: Param Tanna and Heet Panchal, IIT Gandhinagar. Built for the GIFT FutureLab Grand Challenge 2026-27.
 It grows out of our earlier work on learned Bloom filters: [ParamTanna/Learned_Bloom_Filters](https://github.com/ParamTanna/Learned_Bloom_Filters).
-The full design note is in [DESIGN.md](DESIGN.md).
+The full design note is in [DESIGN.md](DESIGN.md), and every design choice, with the alternatives and sources, is in [DECISIONS.md](DECISIONS.md).
+
+**December 2026: MuleSieve now runs as a working system.** Three key-holder services, a list builder and two bank screening services talk to each other over HTTP, with a payment app and an operations dashboard on top. The services run end to end with a synthetic list of 1 lakh accounts, and a list the size of the real one (32.08 lakh accounts, 99.4 lakh identifiers) has been built, signed, loaded and corrected with the same code. See [section 5](#5-the-working-system).
 
 ---
 
@@ -14,10 +16,11 @@ The full design note is in [DESIGN.md](DESIGN.md).
 2. [Why a hashed list does not work](#2-why-a-hashed-list-does-not-work)
 3. [How MuleSieve works](#3-how-mulesieve-works)
 4. [Results](#4-results)
-5. [Reproducing the results](#5-reproducing-the-results)
-6. [Assumptions and limits](#6-assumptions-and-limits)
-7. [What is borrowed and what is ours](#7-what-is-borrowed-and-what-is-ours)
-8. [References](#8-references)
+5. [The working system](#5-the-working-system)
+6. [Reproducing the results](#6-reproducing-the-results)
+7. [Assumptions and limits](#7-assumptions-and-limits)
+8. [What is borrowed and what is ours](#8-what-is-borrowed-and-what-is-ours)
+9. [References](#9-references)
 
 ---
 
@@ -178,7 +181,76 @@ That is why one false positive in the wrong place matters so much, and why the e
 
 ![Payee concentration](figures/payee_concentration.png)
 
-## 5. Reproducing the results
+## 5. The working system
+
+In December 2026 we turned the notebooks into a running system. Six programs talk to each other over HTTP, the way separate institutions would:
+
+| Program | Plays the part of | What it does |
+|---|---|---|
+| `services/keyholder.py` (x3) | For example RBIH, NPCI and I4C | Holds one share of the key. Answers blinded lookups with a DLEQ proof. Meters lookups per institution. |
+| `services/listbuilder.py` | The body that compiles the list | Runs the key ceremony (DKG) with the holders, tokenises the list, signs it, publishes it, handles corrections. Serves the operations dashboard. |
+| `services/bank.py` (x2) | A payer's bank in India; a payment firm in Singapore | Verifies and loads the signed list, screens payees, runs the payment flow. Serves the payment app. |
+
+```mermaid
+flowchart LR
+    subgraph Holders["Key holders (2 of 3 needed)"]
+        H1[Holder 1]
+        H2[Holder 2]
+        H3[Holder 3]
+    end
+    LB[List builder] -- "key ceremony, bulk tokenising" --> Holders
+    LB -- "signed token list (Ed25519)" --> BA[Bank A, India]
+    LB -- "signed token list" --> BS[PSP, Singapore]
+    BA -- "blinded point + proof check" --> H1
+    BA -- "blinded point" --> H2
+    BS -- "blinded point" --> H2
+    BS -- "blinded point" --> H3
+    App[Payment app] --> BA
+```
+
+**Run it:**
+
+```
+pip install -r requirements.txt
+python -m demo.run_local                    # 1 lakh synthetic accounts, about 2 minutes to build
+python -m demo.run_local --accounts 3208000 # the size of the real registry: about an hour, and more free memory than our laptop had
+```
+
+Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard at http://127.0.0.1:8100/. The Singapore payment firm's app is at http://127.0.0.1:8301/.
+
+**What the payment app shows.** A customer enters a payee. The bank blinds the identifier, two key holders answer with proofs, the bank builds the token and checks its signed list. The screen shows the decision (stop, 60-minute cooling-off, warning or clear) with the reason and who flagged the payee, and next to it what each party saw: the holders see only random-looking points.
+
+**What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance.
+
+**Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, and that a bank refuses a tampered or replayed older list. 22 tests pass.
+
+### 5.1 Measured
+
+All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB). Network time between data centres is not included. Latency and load were measured with the services running a 3.1 lakh-identifier list; list size barely changes the cost of a lookup (0.16 ms on the national-size list). The national-size rows come from `bench/bench_national_offline.py`, which runs the real list code in one process with random tokens in place of the OPRF output, as notebook 04 does.
+
+| What | Result | File |
+|---|---|---|
+| Screening a new payee, end to end, both proofs verified | median 7.7 ms, 99th percentile 11.9 ms | `results/system_benchmark.json` |
+| The same with key holder 2 offline | median 8.8 ms | same |
+| Repeat payee (bank's cache) | about 0.15 ms, no holder contacted | same |
+| One bank process under open-loop load | 350 lookups a second, 95% under 66 ms | `results/scale_benchmark.json` |
+| Two bank processes | 700 lookups a second, 95% under 89 ms | same |
+| With modelled delay between regions (Azure published median round trips; not a measurement) | not run yet; the script is ready (`bench/bench_network.py`, needs the services running) | `results/network_model.json` |
+| National-scale list | 99.4 lakh identifiers, 46 MB per bank | `results/national_offline.json` |
+| Full build = one key change, national scale | Turning the list into tokens through the holders: about an hour on this laptop (projected; the run reached 1,226 of 1,816 chunks at about 2 s each before it was stopped for lack of memory). Building the signed list from the tokens: 18.2 s | same |
+| Correction (remove one account's 3 identifiers), national scale | 0.81 s at the list builder and 0.08 s at each bank to verify and load the new list, plus sending the 46 MB file (about 0.4 s at 1 Gbps; not measured) | same |
+| Leak test (20,000 numbers) | not run on the national-size list. On a small list (the harder case for Bloom filters), 20,000 numbers with 500 flagged: hashed list 500 found; token list alone 0; token list and one key share 0; two key shares 500. On the national-size list, 0 of 20,000 random payees matched | same |
+
+### 5.2 What building it taught us
+
+- **Double hashing failed for small Bloom filters.** Per-source filters can be small, and the usual `h1 + i*h2` trick has only about m² position patterns, which puts a floor under the false-positive rate. The leak test exposed it. We now derive independent positions with SplitMix64, and test small filters with 8 million lookups.
+- **Corrections should not rebuild everything.** A removed soft-tier identifier now goes on the exception list, which every lookup already checks first.
+- **Signatures are not enough.** A bank must also refuse an older signed list, or a replay can undo a correction.
+- **Batching under load.** Lookups that arrive while others are in flight now share one request and one proof per holder.
+
+Each of these, with the alternatives we considered and the sources, is in [DECISIONS.md](DECISIONS.md).
+
+## 6. Reproducing the results
 
 ```
 01_hash_reversal.py          laptop:  python 01_hash_reversal.py          (or --quick for a 1-minute test)
@@ -186,6 +258,9 @@ That is why one false positive in the wrong place matters so much, and why the e
 03_payment_data.ipynb        Colab or local, CPU, under a minute
 04_false_alarms.ipynb        Colab, CPU, about 10 to 15 minutes (free runtime is enough)
 05_pooling_amlworld.ipynb    Colab; add a Kaggle API token as the Colab secret KAGGLE_API_TOKEN
+running system               python -m demo.run_local, then python -m bench.bench_system,
+                             python -m bench.bench_scale and python -m bench.bench_national
+tests                        python -m pytest tests   (about 2 minutes)
 ```
 
 - Colab already has numpy, pandas and matplotlib. Notebooks 02 and 05 install their one extra package (`rbcl`, `kagglehub`) in the first cell. Every notebook writes numbers to `results/` and charts to `figures/`, and notebooks 04 and 05 download them as a zip at the end.
@@ -200,11 +275,18 @@ MuleSieve/
 ├── 04_false_alarms.ipynb       Bloom vs exact tokens, tier sizing, safeguards
 ├── 05_pooling_amlworld.ipynb   pooled vs own-bank lists on AMLworld
 ├── DESIGN.md                   design note, threat model, open questions
+├── DECISIONS.md                every design choice of the running system, with sources
+├── mulesieve/                  library: OPRF with proofs, DKG, filters, signed lists, tiers, metering
+├── services/                   key holder, list builder, bank
+├── web/                        payment app, operations dashboard
+├── demo/                       one-command launcher, leak test, demo video recorder
+├── tests/                      unit tests and the end-to-end test of all services
+├── bench/                      latency, load and national-scale measurements
 ├── results/                    JSON and CSV outputs of every run
 └── figures/                    charts used here and in our submission
 ```
 
-## 6. Assumptions and limits
+## 7. Assumptions and limits
 
 **Assumptions** (no public data exists for these; each is marked in the code):
 - 15% of UPI payments go to a first-time payee. This is the UK ratio of Confirmation of Payee checks to Faster Payments.
@@ -213,15 +295,15 @@ MuleSieve/
 - Fraud complaints per day stand in for real warnings per day.
 
 **Not built yet:**
-- network latency between key holders in different data centres;
-- per-bank metering of lookups;
+- network latency between key holders in different data centres (everything ran on one laptop);
+- a small signed change file for corrections (today each correction re-sends the whole signed list);
 - the legal set-up for who holds the key shares.
 
 **What it does not stop.** A bank, or a fraudster, can still learn whether one account is flagged by trying to pay it. MuleSieve stops bulk copying of the list, not single checks, which is why lookups have to be counted and capped per bank. Brazil's Pix directory does the same with a token bucket.
 
 **What it does not fix.** If the registry itself is wrong, the flag is wrong. MuleSieve delivers the list; it does not judge it. The key change at least means a correction reaches every bank at once.
 
-## 7. What is borrowed and what is ours
+## 8. What is borrowed and what is ours
 
 **Borrowed:**
 - the OPRF (RFC 9497) and its threshold form (Jarecki et al. 2017);
@@ -238,7 +320,7 @@ The closest work is Scarlet Pets (Asif et al. 2024, first in the US track of the
 - the exception list and weekly key change act as guarantees for innocent payees;
 - a wrong flag is removed by changing the key.
 
-## 8. References
+## 9. References
 
 1. A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood. *Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups.* RFC 9497, 2023. doi:10.17487/RFC9497
 2. S. Jarecki, A. Kiayias, H. Krawczyk, J. Xu. *TOPPSS: Cost-minimal password-protected secret sharing based on threshold OPRF.* ACNS 2017. doi:10.1007/978-3-319-61204-1_3
@@ -252,3 +334,11 @@ The closest work is Scarlet Pets (Asif et al. 2024, first in the US track of the
 10. E. Altman et al. *Realistic synthetic financial transactions for anti-money laundering models.* NeurIPS 2023 Datasets and Benchmarks. arXiv:2306.16424
 11. CPMI (BIS). *Addressing fraud in cross-border payments.* February 2026.
 12. Reserve Bank of India. Amended customer-protection directions for fraudulent electronic banking transactions (24 June 2026, effective 1 January 2027), and draft directions on temporary debit holds (11 September 2026).
+13. Reserve Bank of India. *Exploring safeguards in digital payments to curb frauds*, discussion paper, 9 April 2026; and final KYC (Second Amendment) Directions on debit holds, 27 November 2026.
+14. T. P. Pedersen. *A threshold cryptosystem without a trusted party.* EUROCRYPT 1991.
+15. R. Gennaro, S. Jarecki, H. Krawczyk, T. Rabin. *Secure distributed key generation for discrete-log based cryptosystems.* Journal of Cryptology 20, 2007.
+16. S. Josefsson, I. Liusvaara. *Edwards-Curve Digital Signature Algorithm (EdDSA).* RFC 8032, 2017.
+17. J. Dean, L. A. Barroso. *The tail at scale.* Communications of the ACM 56(2), 2013.
+18. A. Kirsch, M. Mitzenmacher. *Less hashing, same performance: building a better Bloom filter.* ESA 2006.
+19. G. L. Steele Jr., D. Lea, C. H. Flood. *Fast splittable pseudorandom number generators.* OOPSLA 2014.
+20. Banco Central do Brasil. *DICT API manual*, version 8.5: rate limiting of payee lookups by token bucket.
