@@ -1,0 +1,249 @@
+"""Key holder service. Three of these run, e.g. at RBIH, NPCI and I4C.
+
+What a key holder does:
+  - takes part in the key ceremony (DKG) for each new epoch and keeps only
+    its own share s_j;
+  - answers blinded evaluation requests from banks and the list builder,
+    with a DLEQ proof that it used its committed share (RFC 9497 VOPRF);
+  - meters every client (token bucket per bank);
+  - deletes the shares of retired epochs, so old token lists become useless
+    for good, even if this holder is later hacked.
+
+What a key holder never sees: any payee identifier. Each request carries
+random-looking points r*H(x) with a fresh r each time, so two lookups of the
+same payee look unrelated (RFC 9497 section 7.1, "obliviousness").
+
+What it logs: per-client counts and timings. Not the points.
+
+Run:  python -m services.keyholder --holder 1
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import threading
+import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+import orjson
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import ORJSONResponse
+
+from mulesieve import config as cfgmod
+from mulesieve import dkg
+from mulesieve.metering import Meter
+from mulesieve.oprf import blind_evaluate_batch
+
+POOL = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4)))
+
+
+def build_app(cfg: dict, holder: int) -> FastAPI:
+    app = FastAPI(title=f"MuleSieve key holder {holder}", default_response_class=ORJSONResponse)
+    # Demo only: lets the operations dashboard (another port) read /metrics.
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    me = cfg["holders"][str(holder)]
+    sdir = cfgmod.state_dir(cfg, f"holder{holder}")
+    peer_secret = cfg["holder_peer_secret"]
+    admin_secret = cfg["admin_secret"]
+
+    clients = cfg["clients"]                      # api_key -> {id, role, capacity, refill_per_sec}
+    meter = Meter(default_capacity=0, default_refill=0)
+    for c in clients.values():
+        meter.set_limit(c["id"], c["capacity"], c["refill_per_sec"])
+
+    S = {
+        "epochs": {},            # epoch -> HolderKeyState
+        "pending": {},           # epoch -> {"received": {dealer: share_hex}, "commitments": {dealer: (C0,C1)}}
+        "down": False,
+        "audit": deque(maxlen=300),
+        "last_seen": deque(maxlen=5),          # demo only: shows what a holder actually receives
+        "eval_ms": deque(maxlen=5000),
+    }
+    lock = threading.Lock()
+
+    # ---------------------------------------------------------- persistence
+    def save_epoch(st: dkg.HolderKeyState):
+        (sdir / f"epoch_{st.epoch}.json").write_text(json.dumps({
+            "holder": st.holder, "epoch": st.epoch, "share": st.share.hex(),
+            "public_share": st.public_share.hex(), "group_public_key": st.group_public_key.hex(),
+            "commitments": {str(k): list(v) for k, v in st.all_commitments.items()}}))
+
+    for f in sorted(sdir.glob("epoch_*.json")):
+        d = json.loads(f.read_text())
+        S["epochs"][d["epoch"]] = dkg.HolderKeyState(
+            d["holder"], d["epoch"], bytes.fromhex(d["share"]), bytes.fromhex(d["public_share"]),
+            bytes.fromhex(d["group_public_key"]),
+            {int(k): tuple(v) for k, v in d["commitments"].items()})
+
+    def audit(event: str, **kw):
+        S["audit"].append({"t": round(time.time(), 3), "event": event, **kw})
+
+    def require(req: Request, secret: str):
+        if req.headers.get("authorization") != f"Bearer {secret}":
+            raise HTTPException(401, "unauthorised")
+
+    # ------------------------------------------------------------ key ceremony
+    @app.post("/dkg/deal")
+    async def dkg_deal(req: Request):
+        """Start of a ceremony: deal my contribution to every holder."""
+        require(req, admin_secret)
+        body = orjson.loads(await req.body())
+        epoch = int(body["epoch"])
+        if epoch in S["epochs"]:
+            raise HTTPException(409, "epoch already exists")
+        d = dkg.deal(holder)
+        with lock:
+            p = S["pending"].setdefault(epoch, {"received": {}, "commitments": {}})
+            p["received"][holder] = d.shares[holder]
+            p["commitments"][holder] = d.commitments
+        async with httpx.AsyncClient(timeout=10) as client:
+            for j, peer in cfg["holders"].items():
+                if int(j) == holder:
+                    continue
+                # Production: mutually authenticated TLS between holders, and the
+                # share encrypted to holder j's long-term key. Here: a shared secret.
+                r = await client.post(f"{peer['url']}/dkg/receive",
+                                      headers={"authorization": f"Bearer {peer_secret}"},
+                                      content=orjson.dumps({"epoch": epoch, "dealer": holder,
+                                                            "share": d.shares[int(j)],
+                                                            "commitments": d.commitments}))
+                r.raise_for_status()
+        audit("dkg_deal", epoch=epoch)
+        return {"holder": holder, "epoch": epoch, "commitments": d.commitments}
+
+    @app.post("/dkg/receive")
+    async def dkg_receive(req: Request):
+        require(req, peer_secret)
+        body = orjson.loads(await req.body())
+        epoch, dealer = int(body["epoch"]), int(body["dealer"])
+        with lock:
+            p = S["pending"].setdefault(epoch, {"received": {}, "commitments": {}})
+            p["received"][dealer] = body["share"]
+            p["commitments"][dealer] = tuple(body["commitments"])
+        return {"ok": True}
+
+    @app.post("/dkg/finish")
+    async def dkg_finish(req: Request):
+        """Combine. The broadcast commitments must equal the ones each dealer sent
+        me privately; otherwise a dealer told different holders different things."""
+        require(req, admin_secret)
+        body = orjson.loads(await req.body())
+        epoch = int(body["epoch"])
+        broadcast = {int(k): tuple(v) for k, v in body["commitments"].items()}
+        with lock:
+            p = S["pending"].get(epoch)
+            if not p:
+                raise HTTPException(404, "no ceremony in progress for this epoch")
+            if {k: tuple(v) for k, v in p["commitments"].items()} != broadcast:
+                raise HTTPException(400, "commitments differ from what dealers sent me")
+            st = dkg.finish(holder, epoch, p["received"], broadcast)
+            S["epochs"][epoch] = st
+            del S["pending"][epoch]
+        save_epoch(st)
+        audit("dkg_finish", epoch=epoch)
+        return {"holder": holder, "epoch": epoch, "public_share": st.public_share.hex(),
+                "group_public_key": st.group_public_key.hex()}
+
+    @app.post("/admin/retire")
+    async def retire(req: Request):
+        """Delete the share of an old epoch. After this, nobody can make tokens for
+        that epoch again: a leaked old list is permanently useless."""
+        require(req, admin_secret)
+        epoch = int(orjson.loads(await req.body())["epoch"])
+        with lock:
+            S["epochs"].pop(epoch, None)
+        f = sdir / f"epoch_{epoch}.json"
+        if f.exists():
+            f.unlink()
+        audit("retire", epoch=epoch)
+        return {"retired": epoch, "active": sorted(S["epochs"])}
+
+    @app.post("/admin/down")
+    async def set_down(req: Request):
+        """Demo: simulate an outage of this holder."""
+        require(req, admin_secret)
+        S["down"] = bool(orjson.loads(await req.body()).get("down", True))
+        audit("outage" if S["down"] else "restored")
+        return {"down": S["down"]}
+
+    # ------------------------------------------------------------ evaluation
+    @app.post("/v1/evaluate")
+    async def evaluate(req: Request):
+        if S["down"]:
+            raise HTTPException(503, "holder unavailable (simulated outage)")
+        key = (req.headers.get("authorization") or "").removeprefix("Bearer ")
+        client = clients.get(key)
+        if client is None:
+            raise HTTPException(401, "unknown client")
+        body = orjson.loads(await req.body())
+        epoch = int(body["epoch"])
+        elements = [bytes.fromhex(e) for e in body["elements"]]
+        if not 1 <= len(elements) <= 5000:
+            raise HTTPException(400, "1 to 5000 elements per request")
+        st = S["epochs"].get(epoch)
+        if st is None:
+            raise HTTPException(410, f"epoch {epoch} is not active here (active: {sorted(S['epochs'])})")
+        ok, wait = meter.take(client["id"], len(elements))
+        if not ok:
+            audit("rate_limited", client=client["id"], n=len(elements))
+            return ORJSONResponse({"error": "rate limit", "retry_after_s": round(wait, 2)}, status_code=429,
+                                  headers={"retry-after": str(max(1, int(wait + 0.999)))})
+        if client["role"] == "bank":
+            S["last_seen"].append({"t": time.time(), "client": client["id"], "element": elements[0].hex()})
+        t0 = time.perf_counter()
+        try:
+            evaluated, proof = await asyncio.get_running_loop().run_in_executor(
+                POOL, blind_evaluate_batch, st.share, st.public_share, elements, True)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        ms = (time.perf_counter() - t0) * 1e3
+        S["eval_ms"].append(ms / len(elements))
+        audit("evaluate", client=client["id"], n=len(elements), epoch=epoch, ms=round(ms, 3))
+        return {"holder": holder, "epoch": epoch, "evaluated": [z.hex() for z in evaluated],
+                "proof": proof.hex(), "server_ms": round(ms, 3)}
+
+    # ------------------------------------------------------------ visibility
+    @app.get("/v1/public")
+    async def public():
+        return {"holder": holder, "name": me["name"],
+                "epochs": {e: {"public_share": st.public_share.hex(),
+                               "group_public_key": st.group_public_key.hex()}
+                           for e, st in S["epochs"].items()}}
+
+    @app.get("/health")
+    async def health():
+        return {"holder": holder, "name": me["name"], "down": S["down"], "epochs": sorted(S["epochs"])}
+
+    @app.get("/metrics")
+    async def metrics():
+        em = list(S["eval_ms"])
+        em.sort()
+        return {"holder": holder, "name": me["name"], "down": S["down"], "epochs": sorted(S["epochs"]),
+                "metering": meter.snapshot(),
+                "eval_ms_per_element_p50": em[len(em) // 2] if em else None,
+                "recent": list(S["audit"])[-40:],
+                "what_i_saw_last": list(S["last_seen"])}
+
+    return app
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--holder", type=int, required=True)
+    ap.add_argument("--config", default=None)
+    a = ap.parse_args()
+    cfg = cfgmod.load(a.config)
+    url = cfg["holders"][str(a.holder)]["url"]
+    host, port = url.split("//")[1].split(":")
+    uvicorn.run(build_app(cfg, a.holder), host=host, port=int(port), log_level="warning",
+                access_log=False)
+
+
+if __name__ == "__main__":
+    main()

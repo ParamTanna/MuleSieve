@@ -1,0 +1,319 @@
+"""A bank's (or payment app's) screening service, plus the demo payment app.
+
+Where it sits (DECISIONS.md, D3): when a customer enters a payee, the payer's
+side resolves the payee (NPCI's Validate Address step; NPCI's limit for it is
+10 seconds). MuleSieve screening runs alongside that step, on the identifiers
+the payer's side actually has there: the UPI ID and, for a numeric UPI ID or
+a typed mobile number, the mobile number.
+
+What this service holds: the signed token bundle for the current epoch (about
+41 MB at national scale), nothing readable. What it sends out: blinded points
+only. What it decides: CLEAR, WARN, COOLING_OFF or STOP, with the reason.
+
+If the key holders cannot be reached in time (fewer than two good answers in
+1.5 s), the result is UNSCREENED and the payment proceeds with a notice
+("fail open"). A fraud check that is down must not stop UPI; this mirrors how
+FRI and DPIP are described: advisory, with the final decision at the bank
+(D6). It is a setting, so a bank can choose otherwise.
+
+Run:  python -m services.bank --bank DEMO-BANK-A
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import time
+import uuid
+from contextlib import asynccontextmanager
+from collections import OrderedDict, deque
+from pathlib import Path
+
+import httpx
+import orjson
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, ORJSONResponse
+
+from mulesieve import config as cfgmod
+from mulesieve import synth
+from mulesieve.bundle import BundleRejected, TierIndex, verify_manifest_and_bundle
+from mulesieve.client import ScreeningClient
+from mulesieve.identifiers import encode, mobile_from_vpa, normalise_mobile, normalise_vpa
+from mulesieve.metering import Meter
+from mulesieve.policy import (CLEAR, COOLING_OFF, COOLING_OFF_MINUTES, SEVERITY, STOP, UNSCREENED, WARN,
+                              SOURCES, customer_message)
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+
+
+def build_app(cfg: dict, bank_id: str) -> FastAPI:
+    me = cfg["banks"][bank_id]
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        client_holder["c"] = ScreeningClient(holders, me["api_key"], hedge_ms=cfg.get("hedge_ms", 150),
+                                             deadline_ms=cfg.get("deadline_ms", 1500),
+                                             preferred=tuple(me.get("preferred_holders", (1, 2))))
+        task = asyncio.create_task(sync_loop())
+        yield
+        task.cancel()
+        await client_holder["c"].aclose()
+
+    app = FastAPI(title=f"MuleSieve screening: {me['display']}", default_response_class=ORJSONResponse,
+                  lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    holders = {int(k): v["url"] for k, v in cfg["holders"].items()}
+    pinned_builder_key = cfg["builder_public_key"]
+    directory = synth.directory()
+
+    S = {
+        "index": None, "manifest": None, "pubs": None, "epoch": 0, "version": 0, "switched_at": None,
+        "switch_log": deque(maxlen=20), "rejected_bundles": 0,
+        "cache": OrderedDict(),                       # (epoch, identifier) -> expanded token
+        "screens": OrderedDict(), "payments": OrderedDict(),
+        "recent": deque(maxlen=30), "counts": {d: 0 for d in SEVERITY},
+    }
+    customer_meter = Meter(*cfg.get("customer_bucket", (100, 2 / 60)))      # DICT's individual bucket
+    client_holder = {"c": None}
+    refresh_now = asyncio.Event()
+
+    # ------------------------------------------------------------ bundle sync
+    async def sync_once(http: httpx.AsyncClient):
+        m = (await http.get(f"{cfg['builder_url']}/v1/manifest")).json()
+        if (m["epoch"], m.get("version", 1)) == (S["epoch"], S["version"]):
+            return
+        data = (await http.get(f"{cfg['builder_url']}/v1/bundle/{m['epoch']}")).content
+        try:
+            verify_manifest_and_bundle(m, data, pinned_builder_key)
+        except BundleRejected as e:
+            S["rejected_bundles"] += 1
+            S["switch_log"].append({"t": time.time(), "event": f"REJECTED epoch {m['epoch']}: {e}"})
+            return
+        idx = await asyncio.to_thread(TierIndex.from_bytes, data)
+        pubs = {int(k): bytes.fromhex(v) for k, v in m["public_shares"].items()}
+        # Swap everything at once, so lookups never mix epochs
+        new_key = m["epoch"] != S["epoch"]
+        S["index"], S["manifest"], S["pubs"] = idx, m, pubs
+        S["epoch"], S["version"] = m["epoch"], m.get("version", 1)
+        if new_key:
+            S["cache"].clear()               # tokens under the old key are now meaningless
+        S["switched_at"] = time.time()
+        S["switch_log"].append({"t": S["switched_at"],
+                                "event": (f"new key: epoch {m['epoch']}" if new_key else
+                                          f"correction: epoch {m['epoch']} version {S['version']}"),
+                                "bundle_mb": round(len(data) / 1e6, 3)})
+
+    async def sync_loop():
+        async with httpx.AsyncClient(timeout=30) as http:
+            while True:
+                try:
+                    await sync_once(http)
+                except Exception:
+                    pass
+                try:
+                    await asyncio.wait_for(refresh_now.wait(), timeout=cfg.get("poll_s", 5))
+                except asyncio.TimeoutError:
+                    pass
+                refresh_now.clear()
+
+    @app.post("/v1/bundle-available")
+    async def bundle_available():
+        """The builder pings this after publishing. We still verify everything."""
+        refresh_now.set()
+        return {"ok": True}
+
+    # ------------------------------------------------------------ screening
+    async def screen_identifiers(ids: list[tuple[str, str]]) -> dict:
+        """ids: [(kind, value)]. Screens all of them in ONE round trip."""
+        t0 = time.perf_counter()
+        if S["index"] is None:
+            return {"decision": UNSCREENED, "reason": "no list loaded yet", "trace": {}}
+        epoch, idx, pubs = S["epoch"], S["index"], S["pubs"]
+        xs = [encode(k, v) for k, v in ids]
+        cached = {x: S["cache"].get((epoch, x)) for x in xs}
+        todo = [x for x in xs if cached[x] is None]
+        trace = {"epoch": epoch, "identifiers": [x.decode() for x in xs],
+                 "from_cache": [x.decode() for x in xs if cached[x] is not None]}
+        if todo:
+            toks, tr = await client_holder["c"].tokenise_batched(todo, epoch, pubs)
+            trace.update(tr)
+            if toks is None:
+                S["counts"][UNSCREENED] += 1
+                trace["ms_total"] = round((time.perf_counter() - t0) * 1e3, 2)
+                return {"decision": UNSCREENED, "trace": trace, "epoch": epoch}
+            for x, tok in zip(todo, toks):
+                cached[x] = tok
+                S["cache"][(epoch, x)] = tok
+                if len(S["cache"]) > 100_000:
+                    S["cache"].popitem(last=False)
+        t_l = time.perf_counter()
+        results = []
+        for x in xs:
+            lk = idx.lookup(cached[x])
+            results.append({"identifier": x.decode(), "decision": lk.decision, "tier": lk.tier,
+                            "source": SOURCES[lk.source_code].key if lk.source_code else None,
+                            "source_code": lk.source_code, "via": lk.via,
+                            "token_hex": cached[x][:32].hex()})
+        worst = max(results, key=lambda r: SEVERITY[r["decision"]])
+        trace["ms_lookup"] = round((time.perf_counter() - t_l) * 1e3, 3)
+        trace["ms_total"] = round((time.perf_counter() - t0) * 1e3, 2)
+        S["counts"][worst["decision"]] += 1
+        return {"decision": worst["decision"], "source_code": worst["source_code"], "results": results,
+                "trace": trace, "epoch": epoch}
+
+    def payee_identifiers(raw: str) -> tuple[list[tuple[str, str]], dict]:
+        raw = raw.strip()
+        if "@" in raw:
+            vpa = normalise_vpa(raw)
+            entry = directory.get(vpa, {"name": None, "vpa": vpa, "mobile": None})
+            ids = [("vpa", vpa)]
+            mob = mobile_from_vpa(vpa)
+            if mob:
+                ids.append(("mob", mob))
+            return ids, entry
+        mob = normalise_mobile(raw)
+        entry = directory.get(mob, {"name": None, "vpa": None, "mobile": mob})
+        ids = [("mob", mob)]
+        if entry.get("vpa"):
+            ids.append(("vpa", entry["vpa"]))       # the UPI number resolves to this VPA
+        return ids, entry
+
+    @app.post("/v1/resolve")
+    async def resolve(req: Request):
+        """Payer typed a payee. Validate Address and screening, together."""
+        body = orjson.loads(await req.body())
+        payer = body.get("payer", "demo-customer")
+        ok, wait = customer_meter.take(payer)
+        if not ok:
+            raise HTTPException(429, f"Too many new payees checked. Try again in {int(wait)} s.")
+        try:
+            ids, entry = payee_identifiers(body["payee"])
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        res = await screen_identifiers(ids)
+        display = entry.get("name") or body["payee"]
+        res["payee"] = {"display": display, "vpa": entry.get("vpa"), "mobile_masked":
+                        ("XXXXXX" + entry["mobile"][-4:]) if entry.get("mobile") else None}
+        res["message"] = customer_message(res["decision"], res.get("source_code"), display)
+        sid = uuid.uuid4().hex[:10]
+        res["screen_id"] = sid
+        S["screens"][sid] = res
+        if len(S["screens"]) > 2000:
+            S["screens"].popitem(last=False)
+        S["recent"].append({"t": time.time(), "payee": display, "decision": res["decision"],
+                            "ms": res["trace"].get("ms_total"), "epoch": res.get("epoch"),
+                            "hedged": res["trace"].get("hedged"),
+                            "used_holders": res["trace"].get("used_holders")})
+        return res
+
+    @app.post("/v1/screen")
+    async def screen(req: Request):
+        """API form (used by benchmarks): {"identifiers": [{"kind":..,"value":..}]}"""
+        body = orjson.loads(await req.body())
+        ids = [(i["kind"], i["value"]) for i in body["identifiers"]]
+        res = await screen_identifiers(ids)
+        if not body.get("trace", False):
+            res["trace"] = {k: res["trace"].get(k) for k in ("ms_total", "hedged", "used_holders", "epoch")}
+        return res
+
+    # ------------------------------------------------------------ payments
+    @app.post("/v1/pay")
+    async def pay(req: Request):
+        body = orjson.loads(await req.body())
+        scr = S["screens"].get(body["screen_id"])
+        if scr is None:
+            raise HTTPException(404, "screen the payee first")
+        amount = float(body["amount"])
+        d = scr["decision"]
+        pid = uuid.uuid4().hex[:10]
+        p = {"id": pid, "payee": scr["payee"]["display"], "amount": amount, "decision": d,
+             "created": time.time(), "epoch": scr.get("epoch")}
+        if d == STOP:
+            p.update(status="DECLINED", message=scr["message"])
+        elif d == WARN and not body.get("confirm_warning"):
+            return {"status": "NEEDS_CONFIRMATION", "message": scr["message"]}
+        elif d == COOLING_OFF:
+            p.update(status="HELD", release_at=time.time() + COOLING_OFF_MINUTES * 60,
+                     message=scr["message"])
+        else:
+            p.update(status="SENT", warned=(d == WARN), unscreened=(d == UNSCREENED))
+        S["payments"][pid] = p
+        return p
+
+    @app.post("/v1/payments/{pid}/cancel")
+    async def cancel(pid: str):
+        p = S["payments"].get(pid)
+        if not p or p["status"] != "HELD":
+            raise HTTPException(400, "only a held payment can be cancelled")
+        p.update(status="CANCELLED", cancelled_at=time.time())
+        return p
+
+    @app.post("/v1/payments/{pid}/fast-forward")
+    async def fast_forward(pid: str):
+        """Demo only: pretend the cooling-off period has passed."""
+        p = S["payments"].get(pid)
+        if not p or p["status"] != "HELD":
+            raise HTTPException(400, "not held")
+        p.update(status="SENT", sent_after_cooling_off=True)
+        return p
+
+    @app.get("/v1/payments")
+    async def payments():
+        now = time.time()
+        for p in S["payments"].values():
+            if p["status"] == "HELD" and now >= p["release_at"]:
+                p.update(status="SENT", sent_after_cooling_off=True)
+        return list(S["payments"].values())[-20:][::-1]
+
+    # ------------------------------------------------------------ visibility
+    @app.get("/health")
+    async def health():
+        return {"bank": bank_id, "display": me["display"], "epoch": S["epoch"], "version": S["version"],
+                "switched_at": S["switched_at"]}
+
+    @app.get("/v1/state")
+    async def state():
+        idx = S["index"]
+        return {
+            "bank": bank_id, "display": me["display"], "country": me.get("country", "IN"),
+            "epoch": S["epoch"], "version": S["version"], "switched_at": S["switched_at"],
+            "bundle": None if idx is None else {
+                "mb_in_memory": round(idx.nbytes / 1e6, 3),
+                "confirmed_tokens": int(len(idx.confirmed.keys)),
+                "exception_tokens": int(len(idx.exceptions.keys)),
+                "blooms": {SOURCES[c].key: {"n": bf.n, "k": bf.k, "bits_per_id": round(bf.bits_per_item, 2),
+                                            "target_fpr": bf.target_fpr} for c, bf in idx.blooms.items()},
+                "readable_identifiers_held": 0,
+            },
+            "switch_log": list(S["switch_log"]), "rejected_bundles": S["rejected_bundles"],
+            "counts": S["counts"], "recent": list(S["recent"])[::-1],
+            "customer_metering": customer_meter.snapshot(),
+            "cooling_off_minutes": COOLING_OFF_MINUTES,
+        }
+
+    @app.get("/v1/demo-payees")
+    async def demo_payees():
+        return [{"vpa": v, "mobile": m, "name": n, "note": note}
+                for v, m, n, _s, note in synth.DEMO_PAYEES]
+
+    @app.get("/")
+    async def app_page():
+        return FileResponse(WEB / "app.html")
+
+    return app
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bank", required=True)
+    ap.add_argument("--config", default=None)
+    a = ap.parse_args()
+    cfg = cfgmod.load(a.config)
+    host, port = cfg["banks"][a.bank]["url"].split("//")[1].split(":")
+    uvicorn.run(build_app(cfg, a.bank), host=cfg.get("bind", host), port=int(port), log_level="warning",
+                access_log=False)
+
+
+if __name__ == "__main__":
+    main()
