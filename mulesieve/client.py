@@ -94,8 +94,11 @@ class ScreeningClient:
                 for xs, _, _, fut in take:
                     part = None if toks is None else toks[i:i + len(xs)]
                     t = dict(trace)
-                    if "blinded" in t:
+                    if "blinded" in t:            # each caller sees only its own points
                         t["blinded"] = trace["blinded"][i:i + len(xs)]
+                    if "holders" in t:
+                        t["holders"] = [{**h, "returned": (h["returned"][i] if h.get("returned") else None)}
+                                        for h in trace["holders"]]
                     i += len(xs)
                     if not fut.done():
                         fut.set_result((part, t))
@@ -166,7 +169,8 @@ class ScreeningClient:
             "blinded": [b.hex() for b in B],
             "holders": [{"holder": a.holder, "ok": a.ok, "ms": round(a.ms, 2), "server_ms": a.server_ms,
                          "proof_ok": a.proof_ok, "error": a.error,
-                         "returned": a.evaluated[0].hex() if a.evaluated else None} for a in answers],
+                         "returned": [z.hex() for z in a.evaluated] if a.evaluated else None}
+                        for a in answers],
             "hedged": hedged,
             "ms_blind": round(t_blind, 3),
         }

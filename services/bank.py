@@ -90,7 +90,14 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
             S["rejected_bundles"] += 1
             S["switch_log"].append({"t": time.time(), "event": f"REJECTED epoch {m['epoch']}: {e}"})
             return
-        idx = await asyncio.to_thread(TierIndex.from_bytes, data)
+        if (m["epoch"], m.get("version", 1)) < (S["epoch"], S["version"]):
+            # A validly signed but older list: someone is replaying it to undo a
+            # correction or bring back an old key period (D11).
+            S["rejected_bundles"] += 1
+            S["switch_log"].append({"t": time.time(), "event":
+                                    f"REJECTED older list {m['epoch']}.{m.get('version', 1)}"})
+            return
+        idx =await asyncio.to_thread(TierIndex.from_bytes, data)
         pubs = {int(k): bytes.fromhex(v) for k, v in m["public_shares"].items()}
         # Swap everything at once, so lookups never mix epochs
         new_key = m["epoch"] != S["epoch"]
