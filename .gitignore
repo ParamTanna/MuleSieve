@@ -3,3 +3,10 @@ __pycache__/
 *.zip
 HI-Small_Trans.csv
 data/
+
+# local run state (keys, bundles, logs) - never commit
+demo_state/
+demo_run*.log
+__pycache__/
+.pytest_cache/
+*.pyc
