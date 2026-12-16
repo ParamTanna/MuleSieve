@@ -62,11 +62,14 @@ class ScreeningClient:
     MAX_INFLIGHT = 3
     MAX_BATCH = 512
 
-    async def tokenise_batched(self, xs: list[bytes], epoch: int, public_shares: dict[int, bytes]):
+    async def tokenise_batched(self, xs: list[bytes], epoch: int, public_shares: dict[int, bytes],
+                               ref: str | None = None):
+        """ref: the screening's random lookup reference (D18), so the holders can
+        refund this lookup if the payment switch later reports a payment for it."""
         if not hasattr(self, "_q"):
             self._q, self._inflight = [], 0
         fut = asyncio.get_running_loop().create_future()
-        self._q.append((xs, epoch, public_shares, fut))
+        self._q.append((xs, epoch, public_shares, fut, ref))
         if self._inflight < self.MAX_INFLIGHT:
             self._inflight += 1
             asyncio.create_task(self._flush())
@@ -84,14 +87,15 @@ class ScreeningClient:
                 if not take:                         # a single request larger than MAX_BATCH
                     take.append(self._q.pop(0))
                 all_xs = [x for item in take for x in item[0]]
+                refs = [{"ref": item[4], "n": len(item[0])} for item in take if item[4]]
                 try:
-                    toks, trace = await self.tokenise(all_xs, epoch, take[0][2])
+                    toks, trace = await self.tokenise(all_xs, epoch, take[0][2], refs=refs)
                 except Exception as e:                # never leave callers hanging
                     toks, trace = None, {"error": f"{type(e).__name__}: {e}"}
                 trace["batched_with_requests"] = len(take)
                 trace["batch_elements"] = len(all_xs)
                 i = 0
-                for xs, _, _, fut in take:
+                for xs, _, _, fut, _ in take:
                     part = None if toks is None else toks[i:i + len(xs)]
                     t = dict(trace)
                     if "blinded" in t:            # each caller sees only its own points
@@ -105,14 +109,17 @@ class ScreeningClient:
         finally:
             self._inflight -= 1
 
-    async def _ask(self, h: int, epoch: int, blinded: list[bytes], public_share: bytes) -> HolderAnswer:
+    async def _ask(self, h: int, epoch: int, blinded: list[bytes], public_share: bytes,
+                   refs: list | None = None) -> HolderAnswer:
         t0 = time.perf_counter()
+        body = {"epoch": epoch, "elements": [b.hex() for b in blinded]}
+        if refs:
+            body["refs"] = refs
         try:
             r = await self.http.post(f"{self.holders[h]}/v1/evaluate",
                                      headers={"authorization": f"Bearer {self.api_key}",
                                               "content-type": "application/json"},
-                                     content=orjson.dumps({"epoch": epoch,
-                                                           "elements": [b.hex() for b in blinded]}))
+                                     content=orjson.dumps(body))
             ms = (time.perf_counter() - t0) * 1e3
             if r.status_code != 200:
                 return HolderAnswer(h, False, ms, error=f"HTTP {r.status_code}: {r.text[:120]}")
@@ -127,7 +134,8 @@ class ScreeningClient:
         except Exception as e:                                       # timeouts, refused connections
             return HolderAnswer(h, False, (time.perf_counter() - t0) * 1e3, error=type(e).__name__)
 
-    async def tokenise(self, xs: list[bytes], epoch: int, public_shares: dict[int, bytes]):
+    async def tokenise(self, xs: list[bytes], epoch: int, public_shares: dict[int, bytes],
+                       refs: list | None = None):
         """Tokens (expanded, 120 bytes each) for identifiers xs, plus a trace."""
         t_start = time.perf_counter()
         blinds = [blind(x) for x in xs] if len(xs) <= 4 else await asyncio.to_thread(lambda: [blind(x) for x in xs])
@@ -137,7 +145,7 @@ class ScreeningClient:
 
         first, second = self.preferred
         third = next(h for h in self.holders if h not in self.preferred)
-        tasks = {asyncio.create_task(self._ask(h, epoch, B, public_shares[h])): h for h in (first, second)}
+        tasks = {asyncio.create_task(self._ask(h, epoch, B, public_shares[h], refs)): h for h in (first, second)}
         good: dict[int, HolderAnswer] = {}
         answers: list[HolderAnswer] = []
         hedged = False
@@ -156,10 +164,10 @@ class ScreeningClient:
                     good[h] = a
                 elif not hedged:
                     hedged = True
-                    tasks[asyncio.create_task(self._ask(third, epoch, B, public_shares[third]))] = third
+                    tasks[asyncio.create_task(self._ask(third, epoch, B, public_shares[third], refs))] = third
             if not done and not hedged and len(good) < 2:
                 hedged = True                       # slow answer: also ask the third holder
-                tasks[asyncio.create_task(self._ask(third, epoch, B, public_shares[third]))] = third
+                tasks[asyncio.create_task(self._ask(third, epoch, B, public_shares[third], refs))] = third
             if time.perf_counter() >= deadline:
                 break
         for t in tasks:

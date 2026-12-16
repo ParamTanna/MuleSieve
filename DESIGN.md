@@ -45,7 +45,7 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 5. **Exception list.** Lookups are very skewed, and a false positive is the same payee every time. The list builder looks up the 1 lakh most-paid genuine payees through the OPRF and keeps the few that collide in a small exact "not flagged" list. This is the standard exception-list technique (Chazelle et al., SODA 2004).
 6. **Weekly key change.** A new key changes which innocent payees collide, so a wrongly matched payee is cleared within about a week instead of staying flagged. A wrongly flagged account is removed at once by a signed correction under the same key (DECISIONS.md, D10), and the next key change makes old copies stop matching it. Re-tokenising 96 lakh identifiers costs about 19 CPU-minutes per key holder.
 7. **Actions.** Only confirmed flags stop a payment, and the customer sees the reason and a way to ask for review. PhonePe already declines payments to DoT's very-high-risk numbers, so this is existing practice. We follow the principles of RBI's final debit-hold directions (27 Nov 2026, effective 1 Jul 2027): no mechanical holds, notice with reasons, time limits. We also follow recent High Court rulings that a "mule" label alone does not justify freezing an account.
-8. **Metering.** A bank can still test one account by paying it. MuleSieve stops bulk copying of the list, not single checks. Lookups are therefore counted and capped per bank, as Brazil's Pix directory does with a token bucket.
+8. **Metering.** A bank can still test one account by paying it. MuleSieve stops bulk copying of the list, not single checks. Lookups are therefore counted and capped per bank, as Brazil's Pix directory does with a token bucket. As in Pix, a lookup that is followed by a real payment gets its token back: the payment switch quotes the lookup's random reference number to the key holders (DECISIONS.md, D18). Honest lookups almost always end in a payment; bulk testing never does, so it is charged in full and stands out in the counts.
 
 ## Threat model
 
@@ -58,6 +58,9 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 | Wrongly flagged account must be cleared | Copies cannot be recalled | Signed correction reaches every bank in seconds; the next key change retires old copies |
 | Someone serves a bank a forged, altered or older list | n/a | Ed25519 signature, SHA-256 digest and version checks; the bank keeps its current list |
 | A key holder returns a wrong answer | n/a | DLEQ proof fails; the bank asks the third holder |
+| A bank colludes with a scam group and checks a few chosen accounts | Free and invisible | Possible: a bank allowed to screen can screen. But each lookup is counted per bank at three holders, and lookups not followed by a payment are charged in full and visible (D18) |
+| A scammer sends a small test payment to see if an account is flagged | Possible | Possible, and by design: a stop is meant to be visible to the payer. No list design can hide this |
+| A gang keeps opening new mule accounts in rented identities | Each bank learns about each account separately | Every bank learns at once, so each account is used for fewer frauds. MuleSieve shares flags; it does not find mules |
 
 ## Results so far (1 to 2 December 2026)
 
@@ -74,6 +77,13 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 | Pooled vs own-bank list (AMLworld, 24 h reporting delay) | 17.5% vs 4.7% of laundering payments flagged (3.7x) | `05` |
 
 The 15% first-time-payee share, Zipf payee popularity, 3 identifiers per account and the 20/30/50 tier split are assumptions (see `03_payment_data.ipynb`).
+
+## Limits we accept
+
+- **One-at-a-time checks.** Anyone entitled to screen a payee can screen a chosen account, and a stopped payment is visible to the scammer by design. The aim is to stop bulk copying and to make misuse traceable, not to hide the list from someone allowed to ask.
+- **MuleSieve shares flags; it does not detect mules.** Detection is done by banks, RBIH's MuleHunter.AI, I4C (Indian Cybercrime Coordination Centre) and DoT (Department of Telecommunications). MuleSieve makes each flag reach every bank quickly and privately, which cuts how many frauds each mule account can be used for.
+- **A wrong registry entry.** MuleSieve delivers flags; it does not judge them. That is why only confirmed flags stop a payment, why the message names the source, and why a correction reaches every bank in seconds.
+- **Next steps that would raise the cost for gangs**, not built: tokens for identity-level data (PAN, device) checked at account opening, which raises DPDP Act questions we have not resolved; and flagging the accounts a flagged account sends money on to, which is detection work for the registry, not for MuleSieve.
 
 ## What is borrowed and what is ours
 
@@ -96,4 +106,5 @@ The closest work is Scarlet Pets (Asif et al., IEEE Transactions on Privacy 2024
 
 - Who holds the key shares, and under what legal basis.
 - Network latency between holders in different data centres (not measured yet; the working system ran on one laptop).
+- Carrying the lookup reference inside the UPI payment message, so NPCI's switch can report paid lookups (D18). This needs a change to NPCI's message format.
 - How a cross-border version would work for UPI-PayNow or Project Nexus, with each country keeping its own key shares.

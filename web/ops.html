@@ -90,7 +90,7 @@
     </div>
     <div>
       <h2>Metering</h2>
-      <p class="lede">Lookups are counted and capped per institution, as Brazil's Pix directory does. An insider at a small co-operative bank tries bulk lookups.</p>
+      <p class="lede">Lookups are counted and capped per institution, as Brazil's Pix directory does. A lookup that ends in a real payment gets its token back; bulk testing never pays anyone. An insider at a small co-operative bank tries bulk lookups.</p>
       <div class="box"><button class="main" id="insider">Simulate an insider's bulk lookups</button><div id="insiderout"></div>
         <div id="metering" style="margin-top:10px"></div></div>
     </div>
@@ -131,8 +131,11 @@ async function refresh() {
   document.querySelectorAll(".tog").forEach(b => b.onclick = async () => {
     await admin(topo.holders[b.dataset.h].url + "/admin/down", {down: b.dataset.down === "1"}); refresh(); });
   const m1 = hs.find(x => x[2]);
-  if (m1) $("#metering").innerHTML = `<table><tr><th>Client (at ${esc(m1[1].name)})</th><th>Allowance</th><th>Answered</th><th>Refused</th></tr>` +
-    Object.entries(m1[2].metering).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${fmt(v.refill_per_sec)}/s</td><td class="num">${fmt(v.allowed)}</td><td class="num">${v.rejected ? `<span class="found-bad">${fmt(v.rejected)}</span>` : 0}</td></tr>`).join("") + "</table>";
+  // D18: share of a bank's lookups that were followed by a real payment. Honest traffic is mostly paid;
+  // bulk testing never pays anyone. The list builder and the switch are not banks, so they show a dash.
+  const paidShare = v => v.allowed ? Math.round(100 * (v.followed_by_payment || 0) / v.allowed) + "%" : "–";
+  if (m1) $("#metering").innerHTML = `<table><tr><th>Client (at ${esc(m1[1].name)})</th><th>Allowance</th><th>Answered</th><th>Refused</th><th>Followed by a payment</th></tr>` +
+    Object.entries(m1[2].metering).filter(([c]) => c !== "UPI-SWITCH").map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${fmt(v.refill_per_sec)}/s</td><td class="num">${fmt(v.allowed)}</td><td class="num">${v.rejected ? `<span class="found-bad">${fmt(v.rejected)}</span>` : 0}</td><td class="num">${c === "LIST-BUILDER" ? "–" : (v.allowed && !(v.followed_by_payment) && v.allowed >= 500 ? `<span class="found-bad">${paidShare(v)}</span>` : paidShare(v))}</td></tr>`).join("") + "</table>";
   // banks
   const bs = await Promise.all(Object.entries(topo.banks).map(async ([id, b]) => {
     try { return [id, b, await j(b.url + "/v1/state")]; } catch (e) { return [id, b, null]; }
@@ -201,7 +204,8 @@ $("#insider").onclick = async () => {
   try {
     const r = await admin("/admin/insider-test");
     $("#insiderout").innerHTML = `<p>${esc(r.client)} sent ${fmt(r.lookups_sent)} lookups. Key holder 1 answered ${fmt(r.lookups_answered)}, then refused (try again in ${r.retry_after_s} s).
-      At this bank's allowance of ${fmt(r.allowance_per_sec)} lookups a second, testing every valid mobile number would take about ${fmt(r.days_to_test_all_mobiles_at_this_allowance)} days. Even at the largest bank's allowance it would take ${r.days_for_largest_bank_allowance} days of running flat out, which shows up in the holders' counts.</p>`;
+      At this bank's allowance of ${fmt(r.allowance_per_sec)} lookups a second, testing every valid mobile number would take about ${fmt(r.days_to_test_all_mobiles_at_this_allowance)} days. Even at the largest bank's allowance it would take ${r.days_for_largest_bank_allowance} days of running flat out, which shows up in the holders' counts.
+      None of these lookups was followed by a payment, so they never got their tokens back. A real customer's lookup almost always ends in a payment, and then the holders refund it (the Pix rule).</p>`;
   } catch (e) { $("#insiderout").innerHTML = `<p class="found-bad">${esc(e.message)}</p>`; }
   $("#insider").disabled = false; refresh();
 };

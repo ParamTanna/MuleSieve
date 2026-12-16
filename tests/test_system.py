@@ -9,7 +9,9 @@ with a demo on 8100..), builds a small synthetic list, and checks:
   - a new flag reaches every bank;
   - screening keeps working with one holder down and fails open with two down;
   - a key change re-draws every token and the holders delete the old shares;
-  - a bank refuses a tampered list and an older (replayed) signed list.
+  - a bank refuses a tampered list and an older (replayed) signed list;
+  - a lookup followed by a payment is refunded at the key holders, and only
+    the payment switch can report payments (D18).
 
 Takes about a minute.  Run:  python -m pytest tests/test_system.py -v
 """
@@ -126,6 +128,48 @@ def test_holders_never_see_identifier_or_token(system):
     # A repeat check at the same bank comes from its cache and reaches no holder
     again = screen(system, "mob", "9856701234", trace=True)
     assert again["trace"]["from_cache"] and "blinded" not in again["trace"]
+
+
+def paid_count(cfg, holder="1", client="DEMO-BANK-A"):
+    m = httpx.get(cfg["holders"][holder]["url"] + "/metrics").json()["metering"]
+    return m.get(client, {}).get("followed_by_payment", 0)
+
+
+def test_paid_lookup_is_refunded(system):
+    """D18: a screening followed by a real payment gets its lookup back, as in Pix."""
+    cfg = system
+    bank = cfg["banks"]["DEMO-BANK-A"]["url"]
+    before = paid_count(cfg)
+    r = httpx.post(bank + "/v1/resolve", json={"payee": "first.time.payee@paydemo", "payer": "test-payer"},
+                   timeout=10).json()
+    assert r["decision"] == "CLEAR" and r["lookup_ref"]
+    p = httpx.post(bank + "/v1/pay", json={"screen_id": r["screen_id"], "amount": 500}, timeout=10).json()
+    assert p["status"] == "SENT"
+    t = time.time()
+    while paid_count(cfg) == before and time.time() - t < 10:
+        time.sleep(0.1)
+    assert paid_count(cfg) == before + 1            # one identifier (the VPA) was looked up and paid
+    # A lookup with no payment after it stays charged
+    r2 = httpx.post(bank + "/v1/resolve", json={"payee": "looked.up.only@paydemo", "payer": "test-payer"},
+                    timeout=10).json()
+    assert r2["decision"] == "CLEAR"
+    time.sleep(0.5)
+    assert paid_count(cfg) == before + 1
+
+
+def test_only_the_switch_reports_payments(system):
+    cfg = system
+    h1 = cfg["holders"]["1"]["url"]
+    bank_key = cfg["banks"]["DEMO-BANK-A"]["api_key"]
+    r = httpx.post(h1 + "/v1/payment-sent", headers={"authorization": f"Bearer {bank_key}"},
+                   json={"refs": ["00" * 16]})
+    assert r.status_code == 403                     # a bank cannot invent its own payments
+    r = httpx.post(h1 + "/v1/evaluate", headers={"authorization": f"Bearer {cfg['switch_key']}"},
+                   json={"epoch": 1, "elements": ["00" * 32]})
+    assert r.status_code == 403                     # and the switch cannot look anything up
+    r = httpx.post(h1 + "/v1/payment-sent", headers={"authorization": f"Bearer {cfg['switch_key']}"},
+                   json={"refs": ["ff" * 16]})
+    assert r.status_code == 200 and r.json()["refunded"] == 0     # unknown reference: nothing refunded
 
 
 def test_correction_and_new_flag(system):

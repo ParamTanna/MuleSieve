@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -131,8 +132,9 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         return {"ok": True}
 
     # ------------------------------------------------------------ screening
-    async def screen_identifiers(ids: list[tuple[str, str]]) -> dict:
-        """ids: [(kind, value)]. Screens all of them in ONE round trip."""
+    async def screen_identifiers(ids: list[tuple[str, str]], ref: str | None = None) -> dict:
+        """ids: [(kind, value)]. Screens all of them in ONE round trip.
+        ref: random lookup reference (D18); the holders refund the lookup if a payment follows."""
         t0 = time.perf_counter()
         if S["index"] is None:
             return {"decision": UNSCREENED, "reason": "no list loaded yet", "trace": {}}
@@ -143,7 +145,9 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         trace = {"epoch": epoch, "identifiers": [x.decode() for x in xs],
                  "from_cache": [x.decode() for x in xs if cached[x] is not None]}
         if todo:
-            toks, tr = await client_holder["c"].tokenise_batched(todo, epoch, pubs)
+            toks, tr = await client_holder["c"].tokenise_batched(todo, epoch, pubs, ref=ref)
+            if ref:
+                trace["lookup_ref"] = ref
             trace.update(tr)
             if toks is None:
                 S["counts"][UNSCREENED] += 1
@@ -198,7 +202,12 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
             ids, entry = payee_identifiers(body["payee"])
         except ValueError as e:
             raise HTTPException(400, str(e))
-        res = await screen_identifiers(ids)
+        # D18: a random reference for this one screening. It goes to the key holders
+        # with the blinded points and, in a real deployment, inside the UPI payment
+        # message, so the switch can tell the holders "this lookup led to a payment".
+        ref = secrets.token_hex(16)
+        res = await screen_identifiers(ids, ref)
+        res["lookup_ref"], res["payer"] = ref, payer
         display = entry.get("name") or body["payee"]
         res["payee"] = {"display": display, "vpa": entry.get("vpa"), "mobile_masked":
                         ("XXXXXX" + entry["mobile"][-4:]) if entry.get("mobile") else None}
@@ -225,6 +234,27 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         return res
 
     # ------------------------------------------------------------ payments
+    def payment_went_out(p: dict):
+        """D18. In a real deployment NPCI's switch sees the payment carry the lookup
+        reference and tells the key holders. In this demo the bank process sends that
+        message with the switch's credential, standing in for the switch. A stopped or
+        cancelled payment sends nothing, so its lookup stays charged."""
+        ref, key = p.get("lookup_ref"), cfg.get("switch_key")
+        if p.get("payer"):
+            customer_meter.refund(p["payer"], 1)
+        if not ref or not key:
+            return
+
+        async def tell_holders():
+            async with httpx.AsyncClient(timeout=5) as http:
+                for url in holders.values():
+                    try:
+                        await http.post(f"{url}/v1/payment-sent", headers={"authorization": f"Bearer {key}"},
+                                        content=orjson.dumps({"refs": [ref]}))
+                    except Exception:
+                        pass
+        asyncio.create_task(tell_holders())
+
     @app.post("/v1/pay")
     async def pay(req: Request):
         body = orjson.loads(await req.body())
@@ -245,7 +275,10 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
                      message=scr["message"])
         else:
             p.update(status="SENT", warned=(d == WARN), unscreened=(d == UNSCREENED))
+        p["lookup_ref"], p["payer"] = scr.get("lookup_ref"), scr.get("payer")
         S["payments"][pid] = p
+        if p["status"] == "SENT":
+            payment_went_out(p)
         return p
 
     @app.post("/v1/payments/{pid}/cancel")
@@ -263,6 +296,7 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         if not p or p["status"] != "HELD":
             raise HTTPException(400, "not held")
         p.update(status="SENT", sent_after_cooling_off=True)
+        payment_went_out(p)
         return p
 
     @app.get("/v1/payments")
@@ -271,6 +305,7 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         for p in S["payments"].values():
             if p["status"] == "HELD" and now >= p["release_at"]:
                 p.update(status="SENT", sent_after_cooling_off=True)
+                payment_went_out(p)
         return list(S["payments"].values())[-20:][::-1]
 
     # ------------------------------------------------------------ visibility

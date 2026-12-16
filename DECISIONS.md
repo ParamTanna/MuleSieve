@@ -173,7 +173,7 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 
 **What it does not stop.** A large bank's allowance must cover its real traffic, so an insider there could test many more numbers. Two things limit this: every lookup is counted per institution at three separate holders, and a bank's lookups should be close to its new-payee payments. A gap between the two is an audit signal. We say on stage that metering slows bulk testing and makes it visible; it does not make it impossible.
 
-**Source.** Banco Central do Brasil, DICT API manual (version 8.5), rate limiting by token bucket.
+**Source.** Banco Central do Brasil, DICT API manual (version 8.5), rate limiting by token bucket. The refund for lookups followed by a payment is D18.
 
 ## D13. Bulk lookups are batched automatically
 
@@ -213,3 +213,24 @@ The last row is the honest limit: two holders together can rebuild the key. That
 **Why.** Our notebooks are Python, so the same code is tested in both. libsodium does the elliptic-curve work in constant time and releases Python's global lock, so one holder process uses several cores (*measured*: 8 threads gave about 61,000 scalar multiplications a second against 12,600 on one).
 
 **What a bank would change.** A production holder would be written in a compiled language and run on its own servers, likely with an HSM (hardware security module) holding the share. The protocol and the file formats would stay the same.
+
+## D18. A lookup that ends in a payment gets its token back
+
+**Chosen.** Every screening carries a random 16-byte lookup number, made fresh by the bank. It goes to the key holders with the blinded points. When the payment actually goes out, the payment switch (NPCI in UPI) tells the holders "this lookup number was paid", and each holder gives that lookup's tokens back to the bank's bucket. The bank also gives the customer's token back. A stopped payment, a cancelled hold or a lookup with no payment stays charged.
+
+**Why.** D12 caps bulk testing, but a cap alone treats an honest bank and an insider the same: both spend tokens. The difference between them is that honest lookups end in payments. Bulk testing, by its nature, pays no one. With the refund:
+
+- an honest bank barely drains its bucket, so its cap can be set much tighter than its peak traffic;
+- an insider's lookups are charged in full, and the holders' counts show a "followed by a payment" share near zero for that bank. In the dashboard the insider's 3,000 lookups show 0% followed by a payment, while the payment app's traffic shows close to 100%.
+
+This makes the audit signal in D12 concrete and cheap: three numbers per bank per day, already counted.
+
+**Source.** This is how Brazil's Pix directory works today. The DICT API (version 2.13.0, rate-limiting section) charges a lookup 1 token, charges 20 for a lookup of a key that is not registered, and has the rule "ordem de pagamento enviada: adiciona 1" (payment order sent: add 1) for individual users, and the same add-back for the participant's bucket. The Central Bank of Brazil runs both the directory and the payment system, so it can see which lookups were paid. In UPI, NPCI is in the same position: it switches every payment.
+
+**What the holders learn.** Only that a lookup by bank B was later followed by a payment. The lookup number is random and is never linked to the payee on the holders' side. Every first-time payment is screened, so "a lookup led to a payment" says nothing new.
+
+**Considered.** *The bank reports its own payments.* Rejected: an insider at the bank could report fake payments. Only the switch may call `/v1/payment-sent`, and the switch may not request evaluations (tested). *Putting the UPI transaction ID itself in the lookup.* Rejected: a random number does the same job and gives the holders nothing they could join with other data. *No penalty for unpaid lookups at all.* Pix also charges extra for lookups of unregistered keys; we cannot copy that, because the holders must not learn whether a payee is flagged.
+
+**Limits.** In the demo the bank process sends the switch's message itself, holding the switch's key, because there is no NPCI switch to run. A real deployment needs the lookup number to travel inside the UPI payment message, which is a change to NPCI's message format.
+
+**Measured.** `tests/test_system.py::test_paid_lookup_is_refunded` and `test_only_the_switch_reports_payments`; `tests/test_metering.py`.

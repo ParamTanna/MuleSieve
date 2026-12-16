@@ -17,6 +17,13 @@ of their mules are flagged). So lookups are counted and capped:
 A token bucket (capacity C, refill rate R per second) allows bursts up to C
 and a long-run average of R. It is the standard algorithm for this and is
 what DICT uses.
+
+3. A lookup that is followed by a real payment gets its token back
+   (DECISIONS.md, D18). DICT does the same: "ordem de pagamento enviada:
+   adiciona 1" (DICT API 2.13.0, rate-limiting section). Honest traffic is
+   mostly lookups that end in a payment, so it barely drains its bucket;
+   bulk testing never pays anyone, so it drains at full cost and its
+   "followed by a payment" share sits near zero, which is easy to audit.
 """
 from __future__ import annotations
 
@@ -50,6 +57,11 @@ class TokenBucket:
         wait = (cost - self.tokens) / self.refill_per_sec if self.refill_per_sec > 0 else float("inf")
         return False, wait
 
+    def give(self, n: float) -> None:
+        """Return n tokens (never above capacity)."""
+        self._refill(time.monotonic())
+        self.tokens = min(self.capacity, self.tokens + n)
+
 
 class Meter:
     """Thread-safe buckets keyed by client id, with usage counters."""
@@ -60,6 +72,7 @@ class Meter:
         self.buckets: dict[str, TokenBucket] = {}
         self.allowed: dict[str, int] = {}
         self.rejected: dict[str, int] = {}
+        self.paid: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def set_limit(self, client: str, capacity: float, refill_per_sec: float) -> None:
@@ -78,6 +91,14 @@ class Meter:
             d[client] = d.get(client, 0) + int(cost)
             return ok, wait
 
+    def refund(self, client: str, n: float = 1.0) -> None:
+        """A lookup was followed by a payment: give its tokens back and count it."""
+        with self._lock:
+            b = self.buckets.get(client)
+            if b is not None:
+                b.give(n)
+            self.paid[client] = self.paid.get(client, 0) + int(n)
+
     def snapshot(self) -> dict:
         with self._lock:
             out = {}
@@ -85,6 +106,7 @@ class Meter:
                 cap, rate = self.limits.get(c, self.default)
                 b = self.buckets.get(c)
                 out[c] = {"allowed": self.allowed.get(c, 0), "rejected": self.rejected.get(c, 0),
+                          "followed_by_payment": self.paid.get(c, 0),
                           "capacity": cap, "refill_per_sec": rate,
                           "tokens_left": round(b.tokens, 1) if b else cap}
             return out

@@ -187,7 +187,7 @@ In December 2026 we turned the notebooks into a running system. Six programs tal
 
 | Program | Plays the part of | What it does |
 |---|---|---|
-| `services/keyholder.py` (x3) | For example RBIH, NPCI and I4C | Holds one share of the key. Answers blinded lookups with a DLEQ proof. Meters lookups per institution. |
+| `services/keyholder.py` (x3) | For example RBIH, NPCI and I4C | Holds one share of the key. Answers blinded lookups with a DLEQ proof. Meters lookups per institution, and refunds a lookup when the payment switch reports that a payment followed it (as Brazil's Pix directory does). |
 | `services/listbuilder.py` | The body that compiles the list | Runs the key ceremony (DKG) with the holders, tokenises the list, signs it, publishes it, handles corrections. Serves the operations dashboard. |
 | `services/bank.py` (x2) | A payer's bank in India; a payment firm in Singapore | Verifies and loads the signed list, screens payees, runs the payment flow. Serves the payment app. |
 
@@ -220,9 +220,9 @@ Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard
 
 **What the payment app shows.** A customer enters a payee. The bank blinds the identifier, two key holders answer with proofs, the bank builds the token and checks its signed list. The screen shows the decision (stop, 60-minute cooling-off, warning or clear) with the reason and who flagged the payee, and next to it what each party saw: the holders see only random-looking points.
 
-**What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance.
+**What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance. Next to each bank it shows the share of its lookups that were followed by a real payment: near 100% for the payment app, 0% for the insider.
 
-**Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, and that a bank refuses a tampered or replayed older list. 22 tests pass.
+**Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, and that a bank refuses a tampered or replayed older list, and that a paid lookup is refunded while only the payment switch may report payments. 28 tests pass.
 
 ### 5.1 Measured
 
@@ -341,4 +341,4 @@ The closest work is Scarlet Pets (Asif et al. 2024, first in the US track of the
 17. J. Dean, L. A. Barroso. *The tail at scale.* Communications of the ACM 56(2), 2013.
 18. A. Kirsch, M. Mitzenmacher. *Less hashing, same performance: building a better Bloom filter.* ESA 2006.
 19. G. L. Steele Jr., D. Lea, C. H. Flood. *Fast splittable pseudorandom number generators.* OOPSLA 2014.
-20. Banco Central do Brasil. *DICT API manual*, version 8.5: rate limiting of payee lookups by token bucket.
+20. Banco Central do Brasil. *DICT API manual*, version 8.5, and *DICT API* 2.13.0, rate-limiting section: payee lookups metered by token bucket; "ordem de pagamento enviada: adiciona 1" (a payment order gives the lookup back). https://www.bcb.gov.br/content/estabilidadefinanceira/pix/API-DICT.html

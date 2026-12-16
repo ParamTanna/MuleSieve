@@ -42,7 +42,7 @@ def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1
     (state / "builder").mkdir(exist_ok=True)
     sk = new_signing_key()
     (state / "builder" / "signing_key.hex").write_text(private_key_bytes(sk).hex())
-    keys = {n: secrets.token_hex(16) for n in ("builder", "bank_a", "psp_sg", "bank_b")}
+    keys = {n: secrets.token_hex(16) for n in ("builder", "bank_a", "psp_sg", "bank_b", "switch")}
     cfg = {
         "state_dir": str(state),
         "admin_secret": secrets.token_hex(16),
@@ -69,7 +69,13 @@ def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1
             keys["bank_a"]: {"id": "DEMO-BANK-A", "role": "bank", "capacity": 120_000, "refill_per_sec": 2_000},
             keys["psp_sg"]: {"id": "DEMO-PSP-SG", "role": "bank", "capacity": 6_000, "refill_per_sec": 50},
             keys["bank_b"]: {"id": "DEMO-COOP-BANK-B", "role": "bank", "capacity": 3_000, "refill_per_sec": 20},
+            # D18: the payment switch (NPCI in UPI) reports which lookups were followed
+            # by a payment. It may not request evaluations itself.
+            keys["switch"]: {"id": "UPI-SWITCH", "role": "switch", "capacity": 0, "refill_per_sec": 0},
         },
+        # Demo shortcut: the bank processes hold this key and send the switch's
+        # "payment sent" message themselves (services/bank.py, payment_went_out).
+        "switch_key": keys["switch"],
         "demo_insider_key": keys["bank_b"],          # used by the dashboard's insider test only
         "scale": {"accounts": accounts, "popular": popular, "seed": 20261201},
         "builder_workers": max(2, (os.cpu_count() or 4) - 4),
@@ -154,6 +160,8 @@ def main():
                     help="key holder N runs on another machine at URL (see DEPLOY_TWO_REGIONS.md)")
     ap.add_argument("--config-only", action="store_true", help="write the config and exit")
     ap.add_argument("--port-base", type=int, default=8100)
+    ap.add_argument("--builder-workers", type=int, default=None,
+                    help="processes the list builder uses (fewer = less memory, slower build)")
     a = ap.parse_args()
     state = Path(a.state)
     if not a.keep and state.exists():
@@ -163,6 +171,9 @@ def main():
         popular = a.popular or min(100_000, max(10_000, a.accounts // 10))
         make_config(state, a.accounts, popular, port_base=a.port_base)
     cfg = json.loads(cfg_path.read_text())
+    if a.builder_workers:
+        cfg["builder_workers"] = a.builder_workers
+        cfg_path.write_text(json.dumps(cfg, indent=2))
     remote = {}
     for item in a.remote_holder:
         n, url = item.split("=", 1)

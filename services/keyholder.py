@@ -5,7 +5,9 @@ What a key holder does:
     its own share s_j;
   - answers blinded evaluation requests from banks and the list builder,
     with a DLEQ proof that it used its committed share (RFC 9497 VOPRF);
-  - meters every client (token bucket per bank);
+  - meters every client (token bucket per bank), and gives a lookup's
+    tokens back when the payment switch reports that a payment followed it
+    (DECISIONS.md, D18, as Brazil's Pix directory does);
   - deletes the shares of retired epochs, so old token lists become useless
     for good, even if this holder is later hacked.
 
@@ -26,7 +28,7 @@ import os
 import random
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -66,7 +68,12 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         "audit": deque(maxlen=300),
         "last_seen": deque(maxlen=5),          # demo only: shows what a holder actually receives
         "eval_ms": deque(maxlen=5000),
+        # D18: lookup reference -> (client id, time, elements). The reference is a
+        # random nonce made by the bank for one screening; it says nothing about
+        # the payee. Kept 2 hours (longer than the 60-minute cooling-off hold).
+        "refs": OrderedDict(),
     }
+    REF_TTL_S, REF_MAX = 2 * 3600, 500_000
     lock = threading.Lock()
 
     # ---------------------------------------------------------- persistence
@@ -194,6 +201,8 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         client = clients.get(key)
         if client is None:
             raise HTTPException(401, "unknown client")
+        if client["role"] not in ("bank", "builder"):
+            raise HTTPException(403, "this client may not request evaluations")
         rtt = S["net_delay"]["rtt_ms"].get(client["id"], 0.0)
         if rtt:
             j = S["net_delay"]["jitter"]
@@ -220,10 +229,33 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         except ValueError as e:
             raise HTTPException(400, str(e))
         ms = (time.perf_counter() - t0) * 1e3
+        now = time.time()
+        for item in body.get("refs") or []:          # D18: remember which lookups may later be paid
+            S["refs"][str(item["ref"])[:64]] = (client["id"], now, int(item["n"]))
+        while S["refs"] and (len(S["refs"]) > REF_MAX or next(iter(S["refs"].values()))[1] < now - REF_TTL_S):
+            S["refs"].popitem(last=False)
         S["eval_ms"].append(ms / len(elements))
         audit("evaluate", client=client["id"], n=len(elements), epoch=epoch, ms=round(ms, 3))
         return {"holder": holder, "epoch": epoch, "evaluated": [z.hex() for z in evaluated],
                 "proof": proof.hex(), "server_ms": round(ms, 3)}
+
+    @app.post("/v1/payment-sent")
+    async def payment_sent(req: Request):
+        """D18. The payment switch reports payments that went out, by lookup reference.
+        Each reference refunds its lookup once. Only the switch may call this: a bank
+        reporting its own payments could invent them."""
+        key = (req.headers.get("authorization") or "").removeprefix("Bearer ")
+        client = clients.get(key)
+        if client is None or client["role"] != "switch":
+            raise HTTPException(403, "only the payment switch reports payments")
+        body = orjson.loads(await req.body())
+        refunded = 0
+        for ref in body.get("refs", [])[:1000]:
+            hit = S["refs"].pop(str(ref)[:64], None)
+            if hit:
+                meter.refund(hit[0], hit[2])
+                refunded += hit[2]
+        return {"refunded": refunded}
 
     # ------------------------------------------------------------ visibility
     @app.get("/v1/public")

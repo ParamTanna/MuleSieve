@@ -280,7 +280,7 @@ function showTrace(r) {
     <table class="learned">
       <tr><th>Party</th><th>What it saw</th></tr>
       <tr><td>Your bank</td><td>The payee (it has to send the money anyway) and the result.</td></tr>
-      ${[1,2,3].map(h => `<tr><td>Key holder ${h}</td><td>${asked.has(h) ? "One random-looking point. Not the payee, and not whether the payee is flagged." : "Nothing. It was not asked."}</td></tr>`).join("")}
+      ${[1,2,3].map(h => `<tr><td>Key holder ${h}</td><td>${asked.has(h) ? "Random-looking points and a random lookup number. If the payment goes out, the payment switch quotes that number back so the lookup is not counted against your bank. Not the payee, and not whether the payee is flagged." : "Nothing. It was not asked."}</td></tr>`).join("")}
       <tr><td>List builder</td><td>Nothing. It is not part of a lookup.</td></tr>
       <tr><td>Other banks</td><td>Nothing.</td></tr>
     </table></div>`;
