@@ -218,7 +218,7 @@ flowchart LR
 ```
 pip install -r requirements.txt
 python -m demo.run_local                    # 1 lakh synthetic accounts, about 2 minutes to build
-python -m demo.run_local --accounts 3208000 # the size of the real registry: about an hour; needs more free memory than our laptop had
+python -m demo.run_local --accounts 3208000 # the size of the real registry: about 1 to 2 hours on a laptop, on mains power, with about 5 GB free
 ```
 
 Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard at http://127.0.0.1:8100/. The Singapore payment firm's app is at http://127.0.0.1:8301/.
@@ -231,20 +231,22 @@ Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard
 
 ### 5.1 Measured
 
-All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB). Network time between data centres is not included. Latency and load were measured with the services running a 3.1 lakh-identifier list; list size barely changes the cost of a lookup (0.16 ms on the national-size list). The national-size rows come from `bench/bench_national_offline.py`, which runs the real list code in one process with random tokens in place of the OPRF output, as notebook 04 does.
+All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB, on mains power). The services ran the full national-size list: 32,08,000 flagged synthetic accounts, 99,44,814 identifiers, built through the running key holders. Network time between data centres is modelled, not measured (last row but one). On battery this laptop caps its CPU at about half speed, so every timing below was taken on mains power.
 
 | What | Result | File |
 |---|---|---|
-| Screening a new payee, end to end, both proofs verified | median 7.7 ms, 99th percentile 11.9 ms | `results/system_benchmark.json` |
-| The same with key holder 2 offline | median 8.8 ms | same |
+| First key ceremony and full build through the running services (this is what a weekly key change costs) | Key ceremony 1.0 s. Turning 99,44,814 identifiers into tokens through the holders, every proof checked: 1 hour 40 minutes (about 2,400 a second at full CPU speed; the laptop ran throttled for the first 40 minutes). Building and signing the list: 49 s. Every bank switched 0.8 s after it was published, and the old key shares were deleted 0.05 s later | `results/national_scale.json` |
+| Signed list per bank | 46.3 MB | same |
+| Screening a new payee, end to end, both proofs verified | median 4.8 ms, 99th percentile 6.9 ms (bank's own work: 0.12 ms blinding, 0.23 ms finishing the token, 0.20 ms list lookup) | `results/system_benchmark.json` |
+| The same with key holder 2 offline | median 5.7 ms | same |
 | Repeat payee (bank's cache) | about 0.15 ms, no holder contacted | same |
-| One bank process under open-loop load | 350 lookups a second, 95% under 66 ms | `results/scale_benchmark.json` |
-| Two bank processes | 700 lookups a second, 95% under 89 ms | same |
-| With modelled delay between regions (Azure published median round trips; not a measurement) | Modelled, not measured. Bank A (holders 1, 5 and 22 ms away): median 15.6 ms, 99th percentile 17.7 ms. Singapore payment firm (holders 50 and 37 ms away): median 64 ms, 99th percentile 94 ms. Bank A with its nearest holder down: median 46 ms. One holder answering 300 ms late: median 201 ms, because the third holder is asked after 150 ms. The laptop's CPU ran at about half speed during this run, so the computing part is higher than in the rows above | `results/network_model.json` |
-| National-scale list | 99.4 lakh identifiers, 46 MB per bank | `results/national_offline.json` |
-| Full build = one key change, national scale | Turning the list into tokens through the running holders, every proof checked: about 3,000 identifiers a second on this laptop, so about an hour for the whole list (projected). We ran it twice; both runs passed 73 lakh identifiers (1,223 and 1,226 of 1,816 chunks) and were then stopped because the laptop ran out of free memory, with other programs open, not because of an error. Building the signed list from the tokens: 18.2 s | same |
-| Correction (remove one account's 3 identifiers), national scale | 0.81 s at the list builder and 0.08 s at each bank to verify and load the new list, plus sending the 46 MB file (about 0.4 s at 1 Gbps; not measured) | same |
-| Leak test (20,000 numbers) | Demo list (3.1 lakh identifiers), 20,000 numbers of which 5,000 flagged: hashed list 5,000 found; token list alone 0; token list and one key share 0; two key shares 5,000. Same result on the end-to-end test's small list (500 of 500 against 0), the harder case for Bloom filters. On the national-size list, 0 of 20,000 random payees matched | same |
+| One bank process under open-loop load | 350 lookups a second with 95% under 55 ms; 500 a second with 95% under 139 ms. A second bank process did not raise this, because the three holders, both banks and the load generators all share the same laptop | `results/scale_benchmark.json` |
+| Correction (remove one account's 3 identifiers), national scale | Before change files: 4.1 s from request to every bank switched, with the whole 46 MB list sent to each bank. With change files (D10a): 3.6 s, and each bank downloads 5.3 KB instead of 46 MB, rebuilds the list and checks it against the signed hash. Making the change file takes the builder 0.26 s; applying it takes the bank 0.09 s | `results/national_scale.json`, `results/national_change_files.json` |
+| With modelled delay between regions (Azure published median round trips; not a measurement) | Bank A (holders 1, 5 and 22 ms away): median 11.2 ms, 99th percentile 13.9 ms. With its nearest holder down: median 31.6 ms. One holder answering 300 ms late: median 183 ms, because the third holder is asked after 150 ms. Singapore payment firm (holders 50 and 37 ms away, then its sponsor bank in India 56 ms away, D19): median 125 ms, 99th percentile 151 ms | `results/network_model.json` |
+| Leak test, national-size list | 20,000 mobile numbers, of which 5,000 flagged. Hashed list: 5,000 found in 0.05 s. Token list alone: 0. Token list and one key share: 0. Two key shares: all 5,000 (plus 22 innocent numbers caught by the Bloom filters' expected false positives). Same pattern on the demo list and the end-to-end test's small list | `results/national_scale.json` |
+| Insider bulk lookups at a small bank | Cut off after 3,000 lookups (its burst); at its allowance, testing every mobile number would take about 2,315 days | same |
+
+**A measurement error we found and fixed.** On Windows, asyncio timers tick every 15.6 ms unless a process asks for finer timing, so a modelled 1 ms delay really slept 15.6 ms and a 22 ms delay 31.5 ms. Our earlier network figures happened to be taken while another program had raised the timer. The services now ask Windows for 1 ms timers at start-up (`mulesieve/config.py::precise_timers`), which also makes the 150 ms hedge fire on time.
 
 ### 5.2 What building it taught us
 

@@ -483,6 +483,7 @@ def main():
     ap.add_argument("--bank", required=True)
     ap.add_argument("--config", default=None)
     a = ap.parse_args()
+    cfgmod.precise_timers()
     cfg = cfgmod.load(a.config)
     host, port = cfg["banks"][a.bank]["url"].split("//")[1].split(":")
     uvicorn.run(build_app(cfg, a.bank), host=cfg.get("bind", host), port=int(port), log_level="warning",

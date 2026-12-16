@@ -287,6 +287,7 @@ def main():
     ap.add_argument("--holder", type=int, required=True)
     ap.add_argument("--config", default=None)
     a = ap.parse_args()
+    cfgmod.precise_timers()
     cfg = cfgmod.load(a.config)
     url = cfg["holders"][str(a.holder)]["url"]
     host, port = url.split("//")[1].split(":")

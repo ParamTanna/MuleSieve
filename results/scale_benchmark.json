@@ -4,9 +4,9 @@
     {
       "offered_per_s": 150,
       "achieved_per_s": 150.0,
-      "p50_ms": 13.9,
-      "p95_ms": 23.2,
-      "p99_ms": 29.7,
+      "p50_ms": 9.4,
+      "p95_ms": 17.6,
+      "p99_ms": 23.4,
       "errors": 0,
       "decisions": {
         "CLEAR": 1504
@@ -15,10 +15,10 @@
     },
     {
       "offered_per_s": 250,
-      "achieved_per_s": 249.6,
-      "p50_ms": 25.7,
-      "p95_ms": 51.3,
-      "p99_ms": 65.0,
+      "achieved_per_s": 249.7,
+      "p50_ms": 16.3,
+      "p95_ms": 29.8,
+      "p99_ms": 36.7,
       "errors": 0,
       "decisions": {
         "CLEAR": 2504
@@ -27,10 +27,10 @@
     },
     {
       "offered_per_s": 350,
-      "achieved_per_s": 349.1,
-      "p50_ms": 36.4,
-      "p95_ms": 66.0,
-      "p99_ms": 81.2,
+      "achieved_per_s": 349.4,
+      "p50_ms": 29.3,
+      "p95_ms": 55.2,
+      "p99_ms": 65.1,
       "errors": 0,
       "decisions": {
         "CLEAR": 3504
@@ -39,34 +39,34 @@
     },
     {
       "offered_per_s": 500,
-      "achieved_per_s": 496.6,
-      "p50_ms": 79.7,
-      "p95_ms": 227.5,
-      "p99_ms": 291.8,
+      "achieved_per_s": 497.7,
+      "p50_ms": 65.0,
+      "p95_ms": 138.9,
+      "p99_ms": 167.5,
       "errors": 0,
       "decisions": {
-        "CLEAR": 5004
+        "CLEAR": 5002
       },
       "bank_processes": 1
     },
     {
       "offered_per_s": 300,
-      "achieved_per_s": 299.8,
-      "p50_ms": 14.3,
-      "p95_ms": 23.9,
-      "p99_ms": 31.5,
+      "achieved_per_s": 299.4,
+      "p50_ms": 18.1,
+      "p95_ms": 31.9,
+      "p99_ms": 41.5,
       "errors": 0,
       "decisions": {
-        "CLEAR": 3004
+        "CLEAR": 3003
       },
       "bank_processes": 2
     },
     {
       "offered_per_s": 500,
-      "achieved_per_s": 499.0,
-      "p50_ms": 31.4,
-      "p95_ms": 56.9,
-      "p99_ms": 84.4,
+      "achieved_per_s": 495.3,
+      "p50_ms": 62.5,
+      "p95_ms": 138.6,
+      "p99_ms": 160.3,
       "errors": 0,
       "decisions": {
         "CLEAR": 5004
@@ -75,49 +75,25 @@
     },
     {
       "offered_per_s": 700,
-      "achieved_per_s": 695.8,
-      "p50_ms": 55.0,
-      "p95_ms": 88.4,
-      "p99_ms": 110.4,
+      "achieved_per_s": 329.2,
+      "p50_ms": 275.4,
+      "p95_ms": 7055.2,
+      "p99_ms": 9962.5,
       "errors": 0,
       "decisions": {
-        "CLEAR": 7004
-      },
-      "bank_processes": 2
-    },
-    {
-      "offered_per_s": 1000,
-      "achieved_per_s": 278.0,
-      "p50_ms": 11724.0,
-      "p95_ms": 25344.2,
-      "p99_ms": 28491.0,
-      "errors": 9,
-      "decisions": {
-        "CLEAR": 9178
+        "CLEAR": 6548
       },
       "bank_processes": 2
     },
     {
       "offered_per_s": 600,
-      "achieved_per_s": 598.8,
-      "p50_ms": 23.8,
-      "p95_ms": 34.8,
-      "p99_ms": 45.0,
+      "achieved_per_s": 534.8,
+      "p50_ms": 121.1,
+      "p95_ms": 584.7,
+      "p99_ms": 973.1,
       "errors": 0,
       "decisions": {
-        "CLEAR": 6004
-      },
-      "bank_processes": 4
-    },
-    {
-      "offered_per_s": 1000,
-      "achieved_per_s": 765.7,
-      "p50_ms": 54.7,
-      "p95_ms": 1919.4,
-      "p99_ms": 3211.5,
-      "errors": 0,
-      "decisions": {
-        "CLEAR": 9955
+        "CLEAR": 5957
       },
       "bank_processes": 4
     }
@@ -125,39 +101,28 @@
   "max_sustained": {
     "1": {
       "offered_per_s": 500,
-      "achieved_per_s": 496.6,
-      "p50_ms": 79.7,
-      "p95_ms": 227.5,
-      "p99_ms": 291.8,
+      "achieved_per_s": 497.7,
+      "p50_ms": 65.0,
+      "p95_ms": 138.9,
+      "p99_ms": 167.5,
       "errors": 0,
       "decisions": {
-        "CLEAR": 5004
+        "CLEAR": 5002
       },
       "bank_processes": 1
     },
     "2": {
-      "offered_per_s": 700,
-      "achieved_per_s": 695.8,
-      "p50_ms": 55.0,
-      "p95_ms": 88.4,
-      "p99_ms": 110.4,
+      "offered_per_s": 500,
+      "achieved_per_s": 495.3,
+      "p50_ms": 62.5,
+      "p95_ms": 138.6,
+      "p99_ms": 160.3,
       "errors": 0,
       "decisions": {
-        "CLEAR": 7004
+        "CLEAR": 5004
       },
       "bank_processes": 2
     },
-    "4": {
-      "offered_per_s": 600,
-      "achieved_per_s": 598.8,
-      "p50_ms": 23.8,
-      "p95_ms": 34.8,
-      "p99_ms": 45.0,
-      "errors": 0,
-      "decisions": {
-        "CLEAR": 6004
-      },
-      "bank_processes": 4
-    }
+    "4": null
   }
 }

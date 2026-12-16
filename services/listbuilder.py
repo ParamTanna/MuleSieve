@@ -434,6 +434,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=None)
     a = ap.parse_args()
+    cfgmod.precise_timers()
     cfg = cfgmod.load(a.config)
     host, port = cfg["builder_url"].split("//")[1].split(":")
     uvicorn.run(build_app(cfg), host=cfg.get("bind", host), port=int(port), log_level="warning",

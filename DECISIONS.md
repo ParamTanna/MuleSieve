@@ -55,7 +55,7 @@ Numbers marked *measured* come from `tests/`, `bench/` and `results/` in this re
 
 **Considered.** *Plain OPRF without proofs.* Rejected. A faulty or dishonest holder could return a wrong point. The bank would get a wrong token and silently clear a flagged payee. A proof turns that into a visible failure.
 
-**Cost.** Verifying proofs costs the bank about 0.3 ms per element (*measured* on a batch of 3,000). The whole single lookup, proofs included, had a median of 7.7 ms (`results/system_benchmark.json`). For bulk work one proof covers up to 3,000 elements.
+**Cost.** Verifying proofs costs the bank about 0.3 ms per element (*measured* on a batch of 3,000). The whole single lookup, proofs included, had a median of 4.8 ms on the national-size list (`results/system_benchmark.json`). For bulk work one proof covers up to 3,000 elements.
 
 **Public shares.** The holders' public shares are checked against the DKG commitments and are carried inside the signed manifest (D11), so a bank cannot be fed a fake public share.
 
@@ -69,9 +69,9 @@ Numbers marked *measured* come from `tests/`, `bench/` and `results/` in this re
 - *Ask all three every time.* Rejected. It is 50% more load on the holders for no gain when all are healthy.
 - *Ask two and wait for the timeout before trying the third.* Rejected. One slow holder would add the full timeout to every payment.
 
-**Why 150 ms and 1.5 s.** Our own judgement, set well above a healthy lookup (median 7.7 ms for the whole lookup on one machine, *measured*) and well inside NPCI's 10 s limit for Validate Address. A real deployment would set the hedge from the observed 95th percentile, as the paper below suggests.
+**Why 150 ms and 1.5 s.** Our own judgement, set well above a healthy lookup (median 4.8 ms for the whole lookup on one machine, *measured*) and well inside NPCI's 10 s limit for Validate Address. A real deployment would set the hedge from the observed 95th percentile, as the paper below suggests.
 
-**Measured.** With holder 2 offline, the median lookup went from 7.7 ms to 8.8 ms (`results/system_benchmark.json`).
+**Measured.** With holder 2 offline, the median lookup went from 4.8 ms to 5.7 ms (`results/system_benchmark.json`). With modelled delay between regions, a holder answering 300 ms late gave a median of 183 ms, because the third holder is asked after 150 ms (`results/network_model.json`).
 
 **The list builder follows the same rule.** It tokenises the list in bulk through a pair of holders. If one fails, it uses the third, and keeps retrying for a while. The first version did not, and a single holder restart stopped a national-scale build an hour in. `tests/test_system.py` now runs a correction with a holder down.
 
@@ -141,7 +141,7 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 ## D10. Two ways to change the list: correction and key change
 
 **Chosen.**
-- *Correction* (seconds). The list builder tokenises only the changed identifiers under the same key, changes only what they touch, signs the list with a new version number, and every bank switches. At national size (99.4 lakh identifiers) a correction took 0.81 s at the list builder and 0.08 s at each bank to verify and load the new list (`results/national_offline.json`).
+- *Correction* (seconds). The list builder tokenises only the changed identifiers under the same key, changes only what they touch, signs the list with a new version number, and every bank switches. At national size (99.4 lakh identifiers), through the running services, removing one account took 3.6 s from request to every bank switched (`results/national_change_files.json`).
   - A removed confirmed identifier is taken out of the exact set, which is then re-sorted.
   - A removed soft-tier identifier is put on the exception list. A Bloom filter cannot delete an item, and every lookup already checks the exception list ("known not to be flagged") before the Bloom filters.
   - An added identifier goes into the exact set, or sets its bits in a copy of its Bloom filter.
@@ -164,11 +164,13 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 
 **What it took.** The serialised list had to be byte-for-byte reproducible, or the bank's rebuilt list would never match the signed hash. Python's zip writer stamps the current time into each member; we now write fixed timestamps and sorted member names (`mulesieve/bundle.py::_npz_deterministic`).
 
-**Measured.** Demo-size list: a change file of 5,794 bytes against a 189,693-byte list (`tests/test_correction.py`), and a dropped removal in the change file gives a different hash. End to end, every bank in `tests/test_system.py::test_correction_and_new_flag` switches through the change file. National size: see the README table.
+**Measured.** National size: 5,347 bytes instead of the 46.3 MB list for removing one account; the builder makes it in 0.26 s and a bank applies it in 0.09 s (`results/national_change_files.json`). Demo size: 5,794 bytes against a 189,693-byte list, and a dropped removal in the change file gives a different hash (`tests/test_correction.py`). Every bank in `tests/test_system.py::test_correction_and_new_flag` switches through the change file.
+
+**A slow step we fixed.** The first national change file took 6.6 s to make, because `np.isin` on 20 lakh 64-bit keys is slow. The keys are already sorted, so a binary search does the same in 0.2 s.
 
 **Considered.** *Signing each change file.* Not needed: the bank verifies the result, which is stronger. *Sending changed identifiers' tokens and letting the bank rebuild.* The bank would have to repeat the builder's Bloom-filter logic exactly; shipping the changed words is simpler and cannot drift. *Binary diff of the two files* (bsdiff-style). Works, but treats the list as opaque bytes and makes the bank run a general-purpose patcher on data from the network.
 
-**The builder also keeps its tokens on disk now.** After each publish it saves the tokens behind the current list, so a restarted builder can still make corrections without re-tokenising the national list (which takes about an hour on a laptop).
+**The builder also keeps its tokens on disk now.** After each publish it saves the tokens behind the current list, so a restarted builder can still make corrections without re-tokenising the national list (which took 1 hour 40 minutes on this laptop).
 
 ## D11. The list is signed, and banks check it before loading it
 
@@ -255,7 +257,7 @@ This makes the audit signal in D12 concrete and cheap: three numbers per bank pe
 
 **Why.** RBI's 2018 direction on storage of payment system data says "the entire data relating to payment systems operated by them are stored in a system only in India", and for cross-border transactions allows that "the data can also be stored in the foreign country, if required" only for the foreign leg of a transaction (RBI/2017-18/153; RBI FAQ on storage of payment system data). A national mule list is fraud intelligence, not a payment message, so the direction arguably does not cover it; but no ruling says so, and shipping a bulk copy abroad is the part a regulator would question. One answer per payment is the foreign leg of that payment. So we do not need the argument.
 
-**What it costs.** One extra round trip from the firm to India per new payee (modelled from Azure's published Singapore to India figures; see the README table). The firm's cache (D15) still saves the oblivious step for repeat payees, but not the sponsor call, because the firm keeps no list.
+**What it costs.** One extra round trip from the firm to India per new payee. Modelled with Azure's published round trips (Singapore to the holders 50 and 37 ms, to the sponsor bank in Central India 56 ms), the firm's whole check had a median of 125 ms (`results/network_model.json`), far inside NPCI's 10 s limit for the payee lookup. The firm's cache (D15) still saves the oblivious step for repeat payees, but not the sponsor call, because the firm keeps no list.
 
 **What the sponsor bank learns.** The payee's token for this key period and the answer, with the partner's name. It does not learn the payee's identifier. A sponsor bank could try to link tokens across payments within a week; it learns no more than it would from screening its own customers' payments.
 
