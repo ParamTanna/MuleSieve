@@ -58,6 +58,8 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 | Wrongly flagged account must be cleared | Copies cannot be recalled | Signed correction reaches every bank in seconds; the next key change retires old copies |
 | Someone serves a bank a forged, altered or older list | n/a | Ed25519 signature, SHA-256 digest and version checks; the bank keeps its current list |
 | A key holder returns a wrong answer | n/a | DLEQ proof fails; the bank asks the third holder |
+| A correction's change file is altered in transit | n/a | The bank applies it, then checks the result against the signed list's SHA-256. On a mismatch it downloads the full signed list instead (D10a) |
+| A copy of the list held abroad is seized or leaked | Whole list abroad | No list abroad: the foreign payment firm asks its Indian sponsor bank for one answer per payment (D19) |
 | A bank colludes with a scam group and checks a few chosen accounts | Free and invisible | Possible: a bank allowed to screen can screen. But each lookup is counted per bank at three holders, and lookups not followed by a payment are charged in full and visible (D18) |
 | A scammer sends a small test payment to see if an account is flagged | Possible | Possible, and by design: a stop is meant to be visible to the payer. No list design can hide this |
 | A gang keeps opening new mule accounts in rented identities | Each bank learns about each account separately | Every bank learns at once, so each account is used for fewer frauds. MuleSieve shares flags; it does not find mules |
@@ -85,6 +87,19 @@ The 15% first-time-payee share, Zipf payee popularity, 3 identifiers per account
 - **A wrong registry entry.** MuleSieve delivers flags; it does not judge them. That is why only confirmed flags stop a payment, why the message names the source, and why a correction reaches every bank in seconds.
 - **Next steps that would raise the cost for gangs**, not built: tokens for identity-level data (PAN, device) checked at account opening, which raises DPDP Act questions we have not resolved; and flagging the accounts a flagged account sends money on to, which is detection work for the registry, not for MuleSieve.
 
+## Legal footing (our reading, not legal advice)
+
+Sources and full quotes are in the team's research notes; the short version:
+
+- **The tokens are personal data.** The DPDP Act 2023 (Digital Personal Data Protection Act) defines personal data as data about an individual "identifiable by or in relation to such data" and has no pseudonymisation exemption. Two key holders together can re-derive a known number's token, so we do not claim the tokens are anonymous.
+- **Ground for processing without consent:** section 17(1)(c), processing "in the interest of prevention, detection, investigation or prosecution of any offence". It still leaves section 8(5) (reasonable security safeguards) and, from 13 May 2027, the Rule 7 breach reports (to the Board within 72 hours). Until then IT Act section 43A and the 2011 SPDI Rules (Sensitive Personal Data or Information) apply to the company key holders and banks, and CERT-In's (Indian Computer Emergency Response Team) 2022 directions require incidents to be reported within 6 hours.
+- **Roles we propose:** the body that sets the rules and publishes the signed list is the data fiduciary; key holders that only evaluate the OPRF under contract are data processors; each bank is a fiduciary for its own customers.
+- **NPCI as a key holder** is bound by PSS Act (Payment and Settlement Systems Act) section 22, which forbids disclosing participants' information except under the Act, with consent or on an order. Participation agreements or an RBI direction would cover this.
+- **Data stays in India.** RBI's 6 April 2018 direction keeps payment system data in India, allowing a copy abroad only for the foreign leg of a transaction. Hence D19.
+- **No freezes.** High Courts in 2026 have held that a mule label alone does not justify freezing an account (for example Punjab and Haryana High Court, *Mohd Anees v State of Haryana*, 6 Oct 2026, where the flag came from a bank's own AI/ML model; Calcutta High Court, *Sanjiv Kumar Dalmia v SBI*, 2026). RBI's 27 Nov 2026 directions on suspected mule accounts say "mechanical application of hold at account level shall be avoided". MuleSieve never touches the payee's account: it acts only on the payer's own outgoing payment, and only a confirmed flag stops it.
+- **What "confirmed" must mean.** After *SBI v Rajesh Agarwal* (Supreme Court, 2023), a fraud label needs notice, a chance to reply and a reasoned order. So the confirmed tier should hold only identifiers whose status was reached through such a process or a law-enforcement or court direction. That is a rule for the registry, which MuleSieve enforces by tier, not by judgment.
+- **The weakest point today is not ours.** We found no statute that specifically authorises the Suspect Registry's sharing with banks; it appears to rest on executive arrangements. MuleSieve shrinks that exposure, because banks no longer receive the raw list.
+
 ## What is borrowed and what is ours
 
 **Borrowed:**
@@ -105,6 +120,7 @@ The closest work is Scarlet Pets (Asif et al., IEEE Transactions on Privacy 2024
 ## Open questions
 
 - Who holds the key shares, and under what legal basis.
-- Network latency between holders in different data centres (not measured yet; the working system ran on one laptop).
+- Network latency between holders in different data centres (modelled from Azure's published figures, not measured; the working system ran on one laptop).
 - Carrying the lookup reference inside the UPI payment message, so NPCI's switch can report paid lookups (D18). This needs a change to NPCI's message format.
-- How a cross-border version would work for UPI-PayNow or Project Nexus, with each country keeping its own key shares.
+- How a cross-border version would work for UPI-PayNow or Project Nexus, with each country keeping its own key shares. Today a foreign firm asks an Indian sponsor bank per payment (D19).
+- Graded, ageing signals, as Brazil's Pix directory returns (counts over 90 days, 12 months and 60 months, with marks dropped after 60 months), instead of a fixed tier.

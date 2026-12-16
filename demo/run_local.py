@@ -42,7 +42,7 @@ def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1
     (state / "builder").mkdir(exist_ok=True)
     sk = new_signing_key()
     (state / "builder" / "signing_key.hex").write_text(private_key_bytes(sk).hex())
-    keys = {n: secrets.token_hex(16) for n in ("builder", "bank_a", "psp_sg", "bank_b", "switch")}
+    keys = {n: secrets.token_hex(16) for n in ("builder", "bank_a", "psp_sg", "bank_b", "switch", "sg_partner")}
     cfg = {
         "state_dir": str(state),
         "admin_secret": secrets.token_hex(16),
@@ -57,9 +57,14 @@ def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1
         },
         "banks": {
             "DEMO-BANK-A": {"display": "Demo Bank A (payer's bank, India)", "url": f"http://{host}:{P + 101}",
-                            "api_key": keys["bank_a"], "country": "IN", "preferred_holders": [1, 2]},
+                            "api_key": keys["bank_a"], "country": "IN", "preferred_holders": [1, 2],
+                            # D19: Bank A is the Singapore firm's sponsor bank in India
+                            "partners": {keys["sg_partner"]: {"id": "DEMO-PSP-SG", "capacity": 6_000,
+                                                               "refill_per_sec": 50}}},
             "DEMO-PSP-SG": {"display": "Demo PSP Singapore (cross-border)", "url": f"http://{host}:{P + 201}",
-                            "api_key": keys["psp_sg"], "country": "SG", "preferred_holders": [2, 3]},
+                            "api_key": keys["psp_sg"], "country": "SG", "preferred_holders": [2, 3],
+                            # D19: holds no list; RBI's 2018 rule keeps payment-system data in India
+                            "sponsor": {"bank": "DEMO-BANK-A", "partner_key": keys["sg_partner"]}},
         },
         # Institution-level allowances at the key holders (token buckets).
         # A large bank: ~25% of the assumed national peak of 3,600 new-payee lookups/s,

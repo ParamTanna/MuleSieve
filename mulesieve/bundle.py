@@ -17,6 +17,7 @@ import hashlib
 import io
 import json
 import time
+import zipfile
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -71,15 +72,16 @@ class TierIndex:
         }
         for code, bf in self.blooms.items():
             arrays[f"bloom_{code}"] = bf.bits
+        arrays["header"] = np.frombuffer(json.dumps(self.full_header(), sort_keys=True).encode(), np.uint8)
+        return _npz_deterministic(arrays)
+
+    def full_header(self) -> dict:
         header = dict(self.header)
         header["format"] = FORMAT
         header["epoch"] = self.epoch
         header["blooms"] = {str(c): {"m": bf.m, "k": bf.k, "n": bf.n, "target_fpr": bf.target_fpr,
                                      "slot": self.slots[c]} for c, bf in self.blooms.items()}
-        arrays["header"] = np.frombuffer(json.dumps(header, sort_keys=True).encode(), np.uint8)
-        buf = io.BytesIO()
-        np.savez(buf, **arrays)
-        return buf.getvalue()
+        return header
 
     @classmethod
     def from_bytes(cls, data: bytes) -> "TierIndex":
@@ -100,6 +102,79 @@ class TierIndex:
     def nbytes(self) -> int:
         return (self.confirmed.nbytes + self.exceptions.nbytes
                 + sum(bf.nbytes for bf in self.blooms.values()))
+
+
+def _npz_deterministic(arrays: dict) -> bytes:
+    """Same layout np.load reads, but byte-for-byte reproducible: fixed zip
+    timestamps and sorted member order. np.savez stamps the current time into
+    every member, so two banks serialising the same list would get different
+    bytes. Reproducible bytes let a bank rebuild a corrected list from a small
+    change file and check it against the builder's signed SHA-256 (D10a)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zf:
+        for name in sorted(arrays):
+            info = zipfile.ZipInfo(name + ".npy", date_time=(1980, 1, 1, 0, 0, 0))
+            with zf.open(info, "w", force_zip64=True) as f:
+                np.lib.format.write_array(f, np.ascontiguousarray(arrays[name]), allow_pickle=False)
+    return buf.getvalue()
+
+
+# --------------------------------------------------------------------------
+# Change files for corrections (DECISIONS.md, D10a)
+# --------------------------------------------------------------------------
+# A correction changes a handful of entries in a 46 MB list. Instead of every
+# bank downloading the whole list again, the builder publishes the exact
+# difference between version v and v+1. The bank applies it to its own copy,
+# serialises the result and checks it against the SHA-256 in the newly SIGNED
+# manifest. The change file itself is not trusted: if anything is wrong with
+# it, the hash does not match and the bank downloads the full list instead.
+
+def _exact_diff(old: ExactSet, new: ExactSet):
+    gone = old.keys[~np.isin(old.keys, new.keys)]
+    fresh = ~np.isin(new.keys, old.keys)
+    return gone, new.keys[fresh], new.reasons[fresh]
+
+
+def make_delta(prev: TierIndex, new: TierIndex) -> bytes | None:
+    """Change file from prev to new, or None if the change is structural
+    (a different key period or a different set of Bloom filters)."""
+    if prev.epoch != new.epoch or set(prev.blooms) != set(new.blooms):
+        return None
+    arrays = {}
+    for name, a, b in (("confirmed", prev.confirmed, new.confirmed), ("exceptions", prev.exceptions, new.exceptions)):
+        gone, keys, reasons = _exact_diff(a, b)
+        arrays[f"{name}_removed"], arrays[f"{name}_added"], arrays[f"{name}_reasons"] = gone, keys, reasons
+    for code in sorted(new.blooms):
+        bo, bn = prev.blooms[code], new.blooms[code]
+        if bo.m != bn.m or bo.k != bn.k or len(bo.bits) != len(bn.bits):
+            return None
+        where = np.nonzero(bo.bits != bn.bits)[0].astype(np.uint64)
+        arrays[f"bloom_{code}_at"], arrays[f"bloom_{code}_val"] = where, bn.bits[where.astype(np.int64)]
+    arrays["header"] = np.frombuffer(json.dumps(new.full_header(), sort_keys=True).encode(), np.uint8)
+    return _npz_deterministic(arrays)
+
+
+def apply_delta(prev: TierIndex, delta: bytes) -> TierIndex:
+    """Rebuild the next version from the current one and a change file. The
+    caller must still check the result against the signed manifest."""
+    z = np.load(io.BytesIO(delta), allow_pickle=False)
+    header = json.loads(bytes(z["header"]).decode())
+
+    def patch(old: ExactSet, name: str) -> ExactSet:
+        keep = ~np.isin(old.keys, z[f"{name}_removed"])
+        return ExactSet.build(np.concatenate([old.keys[keep], z[f"{name}_added"]]),
+                              np.concatenate([old.reasons[keep], z[f"{name}_reasons"]]))
+
+    blooms = {}
+    for code, bf in prev.blooms.items():
+        p = header["blooms"][str(code)]
+        bits = bf.bits.copy()
+        at = z[f"bloom_{code}_at"].astype(np.int64)
+        bits[at] = z[f"bloom_{code}_val"]
+        blooms[code] = BloomFilter(bits, p["m"], p["k"], p["n"], p["target_fpr"])
+    rest = {k: v for k, v in header.items() if k not in ("format", "epoch", "blooms")}
+    return TierIndex(prev.epoch, patch(prev.confirmed, "confirmed"), blooms, dict(prev.slots),
+                     patch(prev.exceptions, "exceptions"), rest)
 
 
 # --------------------------------------------------------------------------
@@ -150,6 +225,19 @@ def make_manifest(sk: Ed25519PrivateKey, epoch: int, bundle: bytes,
 
 class BundleRejected(Exception):
     pass
+
+
+def verify_manifest(manifest: dict, pinned_builder_key_hex: str) -> None:
+    """Signature and DKG checks only, for a partner that does not hold the list (D19)."""
+    try:
+        pk = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pinned_builder_key_hex))
+        pk.verify(bytes.fromhex(manifest["signature"]), _manifest_body(manifest))
+    except Exception as e:
+        raise BundleRejected(f"bad signature: {e}") from e
+    commitments = {int(k): tuple(v) for k, v in manifest["commitments"].items()}
+    for j, Yj in manifest["public_shares"].items():
+        if dkg.expected_public_share(int(j), commitments).hex() != Yj:
+            raise BundleRejected(f"public share of holder {j} does not match the DKG commitments")
 
 
 def verify_manifest_and_bundle(manifest: dict, bundle: bytes, pinned_builder_key_hex: str) -> None:

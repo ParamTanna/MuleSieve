@@ -193,7 +193,7 @@ The six programs:
 |---|---|---|
 | `services/keyholder.py` (x3) | For example RBIH, NPCI and I4C | Holds one share of the key. Answers blinded lookups with a DLEQ proof. Meters lookups per institution, and refunds a lookup when the payment switch reports that a payment followed it (as Brazil's Pix directory does). |
 | `services/listbuilder.py` | The body that compiles the list | Runs the key ceremony (DKG) with the holders, tokenises the list, signs it, publishes it, handles corrections. Serves the operations dashboard. |
-| `services/bank.py` (x2) | A payer's bank in India; a payment firm in Singapore | Verifies and loads the signed list, screens payees, runs the payment flow. Serves the payment app. |
+| `services/bank.py` (x2) | A payer's bank in India; a payment firm in Singapore | Bank A verifies and loads the signed list, screens payees, runs the payment flow and serves the payment app. A correction reaches it as a small change file, which it checks against the signed list's hash. The Singapore firm holds no list: RBI's 2018 rule keeps payment-system data in India, so it sends the finished token to Bank A, its sponsor bank, and gets back one answer per payment. |
 
 ```mermaid
 flowchart LR
@@ -203,8 +203,9 @@ flowchart LR
         H3[Holder 3]
     end
     LB[List builder] -- "key ceremony, bulk tokenising" --> Holders
-    LB -- "signed token list (Ed25519)" --> BA[Bank A, India]
-    LB -- "signed token list" --> BS[PSP, Singapore]
+    LB -- "signed token list (Ed25519), then change files" --> BA[Bank A, India]
+    LB -. "signed manifest only" .-> BS[PSP, Singapore]
+    BS -- "token, one answer back" --> BA
     BA -- "blinded point + proof check" --> H1
     BA -- "blinded point" --> H2
     BS -- "blinded point" --> H2
@@ -226,7 +227,7 @@ Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard
 
 **What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance. Next to each bank it shows the share of its lookups that were followed by a real payment: 91% for the payment app's bank in our run (30 of 33; the rest were a stopped payment, a cancelled hold and a check with no payment), 0% for the insider's 3,000 lookups.
 
-**Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, and that a bank refuses a tampered or replayed older list, and that a paid lookup is refunded while only the payment switch may report payments. 28 tests pass.
+**Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, that a bank refuses a tampered or replayed older list, that a correction reaches each bank as a small change file checked against the signed list, that a paid lookup is refunded while only the payment switch may report payments, and that the Singapore firm screens correctly while holding no list. 30 tests pass.
 
 ### 5.1 Measured
 
@@ -299,9 +300,9 @@ MuleSieve/
 - Fraud complaints per day stand in for real warnings per day.
 
 **Not built yet:**
-- network latency between key holders in different data centres (everything ran on one laptop);
-- a small signed change file for corrections (today each correction re-sends the whole signed list);
-- the legal set-up for who holds the key shares.
+- a real measurement between data centres (we model it from Azure's published round trips; everything ran on one laptop);
+- the lookup number inside the UPI payment message, so that NPCI's switch can report paid lookups (D18; in the demo the bank sends that message on the switch's behalf);
+- the legal set-up for who holds the key shares. Our reading of the law, with sources, is in `DESIGN.md`.
 
 **What it does not stop.** A bank, or a fraudster, can still learn whether one account is flagged by trying to pay it. MuleSieve stops bulk copying of the list, not single checks, which is why lookups have to be counted and capped per bank. Brazil's Pix directory does the same with a token bucket.
 
@@ -336,7 +337,7 @@ The closest work is Scarlet Pets (Asif et al. 2024, first in the US track of the
 8. Mersy, Wang, Sintos, Krishnan. *Optimizing collections of Bloom filters within a space budget.* PVLDB 17(11), 2024. doi:10.14778/3681954.3682020
 9. B. Chazelle, J. Kilian, R. Rubinfeld, A. Tal. *The Bloomier filter.* SODA 2004.
 10. E. Altman et al. *Realistic synthetic financial transactions for anti-money laundering models.* NeurIPS 2023 Datasets and Benchmarks. arXiv:2306.16424
-11. CPMI (BIS). *Addressing fraud in cross-border payments.* February 2026.
+11. Payments Interoperability and Extension (PIE) task force, under the CPMI (Committee on Payments and Market Infrastructures) cross-border payments programme. *Enhancing Cross-border Payments: Addressing Fraud.* February 2026. An industry report hosted by the BIS; its views are not the CPMI's. https://www.bis.org/pages/cpmi-cross-border-payments-programme/pietf-fraud-report-2026.pdf
 12. Reserve Bank of India. Amended customer-protection directions for fraudulent electronic banking transactions (24 June 2026, effective 1 January 2027), and draft directions on temporary debit holds (11 September 2026).
 13. Reserve Bank of India. *Exploring safeguards in digital payments to curb frauds*, discussion paper, 9 April 2026; and final KYC (Second Amendment) Directions on debit holds, 27 November 2026.
 14. T. P. Pedersen. *A threshold cryptosystem without a trusted party.* EUROCRYPT 1991.

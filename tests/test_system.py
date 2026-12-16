@@ -5,13 +5,15 @@ with a demo on 8100..), builds a small synthetic list, and checks:
 
   - every demo payee gets the right decision, by UPI ID and by mobile number;
   - the key holders never receive the identifier or the token;
-  - a correction clears a wrongly flagged payee at every bank, without a key change;
+  - a correction clears a wrongly flagged payee at every bank, without a key change,
+    and the banks apply it from a small change file (D10a);
   - a new flag reaches every bank;
   - screening keeps working with one holder down and fails open with two down;
   - a key change re-draws every token and the holders delete the old shares;
   - a bank refuses a tampered list and an older (replayed) signed list;
   - a lookup followed by a payment is refunded at the key holders, and only
-    the payment switch can report payments (D18).
+    the payment switch can report payments (D18);
+  - the cross-border firm screens through its Indian sponsor bank and holds no list (D19).
 
 Takes about a minute.  Run:  python -m pytest tests/test_system.py -v
 """
@@ -130,6 +132,21 @@ def test_holders_never_see_identifier_or_token(system):
     assert again["trace"]["from_cache"] and "blinded" not in again["trace"]
 
 
+def test_cross_border_firm_holds_no_list(system):
+    """D19: the Singapore firm screens through its Indian sponsor bank and never
+    downloads the list (RBI's 2018 data-storage rule keeps payment-system data in India)."""
+    cfg = system
+    sg = httpx.get(cfg["banks"]["DEMO-PSP-SG"]["url"] + "/v1/state").json()
+    assert sg["bundle"] is None and sg["downloaded"]["full_bytes"] == 0
+    for (kind, value), want in EXPECTED.items():
+        assert screen(cfg, kind, value, "DEMO-PSP-SG")["decision"] == want, (kind, value)
+    a = httpx.get(cfg["banks"]["DEMO-BANK-A"]["url"] + "/v1/state").json()
+    assert a["partner_lookups_answered"]["DEMO-PSP-SG"] >= len(EXPECTED)
+    r = httpx.post(cfg["banks"]["DEMO-BANK-A"]["url"] + "/v1/partner-lookup",
+                   headers={"authorization": "Bearer not-a-partner"}, json={"epoch": 1, "tokens": []})
+    assert r.status_code == 401
+
+
 def paid_count(cfg, holder="1", client="DEMO-BANK-A"):
     m = httpx.get(cfg["holders"][holder]["url"] + "/metrics").json()["metering"]
     return m.get(client, {}).get("followed_by_payment", 0)
@@ -184,6 +201,14 @@ def test_correction_and_new_flag(system):
         assert screen(system, "mob", "9889234567", bank)["decision"] == "CLEAR"
         assert screen(system, "vpa", "new.mule.found@paydemo", bank)["decision"] == "COOLING_OFF"
         assert screen(system, "vpa", "wealthdesk.official@paydemo", bank)["decision"] == "STOP"
+    # D10a: the banks switched with a small change file, checked against the signed list
+    assert 0 < j["change_file_bytes"] < 20_000
+    for b in system["banks"].values():
+        st = httpx.get(b["url"] + "/v1/state").json()
+        if st["bundle"] is None:                  # the cross-border firm holds no list (D19)
+            continue
+        assert st["downloaded"]["change_files"] >= 1
+        assert "change file" in st["switch_log"][-1]["event"]
 
 
 def test_one_holder_down_then_two(system):

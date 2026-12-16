@@ -17,6 +17,8 @@ Placement we model (our assumption):
     holder 2 in West India (5 ms), holder 3 in South India (22 ms).
     The Singapore payment firm asks holders 2 and 3 (50 ms and 37 ms),
     and holder 1 in Central India would be 56 ms away.
+    The Singapore firm holds no list (D19): after the holders it asks its
+    sponsor bank, Bank A in Central India, for the answer (56 ms).
 On top of each delay we add an exponential tail with mean 10% of it
 (our assumption; real networks have a tail).
 
@@ -38,6 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CFG = json.loads((ROOT / "demo_state" / "config.json").read_text())
 HDR = {"authorization": f"Bearer {CFG['admin_secret']}"}
 H = {int(k): v["url"] for k, v in CFG["holders"].items()}
+SPONSOR_RTT = {"DEMO-PSP-SG": 56}  # Singapore firm -> its sponsor bank in Central India (D19)
 RTT = {  # holder -> {client: ms}
     1: {"DEMO-BANK-A": 1, "DEMO-PSP-SG": 56},
     2: {"DEMO-BANK-A": 5, "DEMO-PSP-SG": 50},
@@ -72,10 +75,13 @@ def set_delays(jitter=0.1, scale=1.0):
     for h, m in RTT.items():
         httpx.post(H[h] + "/admin/net-delay", headers=HDR,
                    json={"rtt_ms": {k: v * scale for k, v in m.items()}, "jitter": jitter}).raise_for_status()
+    httpx.post(CFG["banks"]["DEMO-BANK-A"]["url"] + "/admin/net-delay", headers=HDR,
+               json={"rtt_ms": {k: v * scale for k, v in SPONSOR_RTT.items()}, "jitter": jitter}).raise_for_status()
 
 
 async def main():
-    out = {"what": "MODELLED network delay, not a cross-region measurement", "rtt_ms": RTT, "jitter": "exponential, mean 10% of the RTT",
+    out = {"what": "MODELLED network delay, not a cross-region measurement", "rtt_ms": RTT,
+           "sponsor_rtt_ms": SPONSOR_RTT, "jitter": "exponential, mean 10% of the RTT",
            "source": "Microsoft, Azure network round-trip latency statistics (monthly P50)", "runs": []}
     try:
         set_delays()
@@ -101,6 +107,7 @@ async def main():
         httpx.post(H[1] + "/admin/down", headers=HDR, json={"down": False})
         for h in H:
             httpx.post(H[h] + "/admin/net-delay", headers=HDR, json={})
+        httpx.post(CFG["banks"]["DEMO-BANK-A"]["url"] + "/admin/net-delay", headers=HDR, json={})
     (ROOT / "results" / "network_model.json").write_text(json.dumps(out, indent=2))
     print("wrote results/network_model.json")
 

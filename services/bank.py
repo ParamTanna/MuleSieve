@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import random
 import secrets
 import time
 import uuid
@@ -38,7 +39,7 @@ from fastapi.responses import FileResponse, ORJSONResponse
 
 from mulesieve import config as cfgmod
 from mulesieve import synth
-from mulesieve.bundle import BundleRejected, TierIndex, verify_manifest_and_bundle
+from mulesieve.bundle import BundleRejected, TierIndex, apply_delta, verify_manifest, verify_manifest_and_bundle
 from mulesieve.client import ScreeningClient
 from mulesieve.identifiers import encode, mobile_from_vpa, normalise_mobile, normalise_vpa
 from mulesieve.metering import Meter
@@ -71,20 +72,87 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
     S = {
         "index": None, "manifest": None, "pubs": None, "epoch": 0, "version": 0, "switched_at": None,
         "switch_log": deque(maxlen=20), "rejected_bundles": 0,
+        "downloaded": {"full_lists": 0, "full_bytes": 0, "change_files": 0, "change_bytes": 0},
         "cache": OrderedDict(),                       # (epoch, identifier) -> expanded token
         "screens": OrderedDict(), "payments": OrderedDict(),
         "recent": deque(maxlen=30), "counts": {d: 0 for d in SEVERITY},
     }
     customer_meter = Meter(*cfg.get("customer_bucket", (100, 2 / 60)))      # DICT's individual bucket
+    # D19: a foreign payment firm does not hold the list. It asks its Indian
+    # sponsor bank for one answer per payment, sending only the finished token.
+    sponsor = me.get("sponsor")                       # e.g. {"bank": "DEMO-BANK-A", "partner_key": "..."}
+    partners = me.get("partners", {})                 # sponsor side: partner_key -> {"id", "capacity", "refill_per_sec"}
+    partner_meter = Meter(default_capacity=0, default_refill=0)
+    for pk_, pc in partners.items():
+        partner_meter.set_limit(pc["id"], pc["capacity"], pc["refill_per_sec"])
+    S_partner = {"answered": {}, "net_delay": {"rtt_ms": {}, "jitter": 0.0}}
     client_holder = {"c": None}
     refresh_now = asyncio.Event()
 
     # ------------------------------------------------------------ bundle sync
+    async def try_change_files(http: httpx.AsyncClient, m: dict):
+        """D10a: rebuild the new version from the current one plus change files.
+        Returns (index, bytes downloaded) if the result matches the signed
+        manifest, else None, and the caller downloads the full list."""
+        if S["index"] is None or m["epoch"] != S["epoch"] or m.get("version", 1) <= S["version"]:
+            return None
+        files = []
+        for v in range(S["version"], m["version"]):
+            r = await http.get(f"{cfg['builder_url']}/v1/delta/{m['epoch']}/{v}")
+            if r.status_code != 200:
+                return None
+            files.append(r.content)
+
+        def rebuild():
+            idx = S["index"]
+            for d in files:
+                idx = apply_delta(idx, d)
+            verify_manifest_and_bundle(m, idx.to_bytes(), pinned_builder_key)   # signature, SHA-256, DKG
+            return idx
+        try:
+            return await asyncio.to_thread(rebuild), sum(len(d) for d in files)
+        except Exception:
+            return None
+
     async def sync_once(http: httpx.AsyncClient):
         m = (await http.get(f"{cfg['builder_url']}/v1/manifest")).json()
         if (m["epoch"], m.get("version", 1)) == (S["epoch"], S["version"]):
             return
+        if sponsor:                                   # D19: manifest only, the list stays in India
+            if (m["epoch"], m.get("version", 1)) < (S["epoch"], S["version"]):
+                return
+            try:
+                verify_manifest(m, pinned_builder_key)
+            except BundleRejected as e:
+                S["rejected_bundles"] += 1
+                S["switch_log"].append({"t": time.time(), "event": f"REJECTED manifest {m['epoch']}: {e}"})
+                return
+            new_key = m["epoch"] != S["epoch"]
+            S["manifest"], S["pubs"] = m, {int(k): bytes.fromhex(v) for k, v in m["public_shares"].items()}
+            S["epoch"], S["version"] = m["epoch"], m.get("version", 1)
+            if new_key:
+                S["cache"].clear()
+            S["switched_at"] = time.time()
+            S["switch_log"].append({"t": S["switched_at"], "event":
+                                    f"signed manifest {m['epoch']}.{S['version']} checked; list stays with the sponsor bank in India"})
+            return
+        if (m["epoch"], m.get("version", 1)) > (S["epoch"], S["version"]):
+            got = await try_change_files(http, m)
+            if got is not None:
+                idx, nbytes = got
+                S["downloaded"]["change_files"] += 1
+                S["downloaded"]["change_bytes"] += nbytes
+                S["index"], S["manifest"] = idx, m
+                S["version"] = m.get("version", 1)
+                S["switched_at"] = time.time()
+                S["switch_log"].append({"t": S["switched_at"], "event":
+                                        f"correction: epoch {m['epoch']} version {S['version']} "
+                                        f"(change file, {nbytes:,} bytes; checked against the signed list)",
+                                        "bundle_mb": round(m["size"] / 1e6, 3), "change_bytes": nbytes})
+                return
         data = (await http.get(f"{cfg['builder_url']}/v1/bundle/{m['epoch']}")).content
+        S["downloaded"]["full_lists"] += 1
+        S["downloaded"]["full_bytes"] += len(data)
         try:
             verify_manifest_and_bundle(m, data, pinned_builder_key)
         except BundleRejected as e:
@@ -136,7 +204,7 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         """ids: [(kind, value)]. Screens all of them in ONE round trip.
         ref: random lookup reference (D18); the holders refund the lookup if a payment follows."""
         t0 = time.perf_counter()
-        if S["index"] is None:
+        if S["index"] is None and not (sponsor and S["pubs"]):
             return {"decision": UNSCREENED, "reason": "no list loaded yet", "trace": {}}
         epoch, idx, pubs = S["epoch"], S["index"], S["pubs"]
         xs = [encode(k, v) for k, v in ids]
@@ -160,6 +228,27 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
                     S["cache"].popitem(last=False)
         t_l = time.perf_counter()
         results = []
+        if sponsor:                                   # D19: one answer per payment from the sponsor bank in India
+            try:
+                r = await client_holder["c"].http.post(
+                    f"{cfg['banks'][sponsor['bank']]['url']}/v1/partner-lookup",
+                    headers={"authorization": f"Bearer {sponsor['partner_key']}", "content-type": "application/json"},
+                    content=orjson.dumps({"epoch": epoch, "tokens": [cached[x].hex() for x in xs]}))
+                r.raise_for_status()
+                answers = r.json()["results"]
+            except Exception as e:
+                S["counts"][UNSCREENED] += 1
+                trace["sponsor_error"] = type(e).__name__
+                trace["ms_total"] = round((time.perf_counter() - t0) * 1e3, 2)
+                return {"decision": UNSCREENED, "trace": trace, "epoch": epoch}
+            trace["ms_sponsor"] = round((time.perf_counter() - t_l) * 1e3, 2)
+            for x, a in zip(xs, answers):
+                results.append({"identifier": x.decode(), **a, "token_hex": cached[x][:32].hex()})
+            worst = max(results, key=lambda r: SEVERITY[r["decision"]])
+            trace["ms_total"] = round((time.perf_counter() - t0) * 1e3, 2)
+            S["counts"][worst["decision"]] += 1
+            return {"decision": worst["decision"], "source_code": worst["source_code"], "results": results,
+                    "trace": trace, "epoch": epoch}
         for x in xs:
             lk = idx.lookup(cached[x])
             results.append({"identifier": x.decode(), "decision": lk.decision, "tier": lk.tier,
@@ -309,6 +398,45 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         return list(S["payments"].values())[-20:][::-1]
 
     # ------------------------------------------------------------ visibility
+    @app.post("/v1/partner-lookup")
+    async def partner_lookup(req: Request):
+        """D19. Sponsor-bank side: a foreign partner sends finished tokens (never
+        identifiers) and gets one answer per token. The list never leaves India;
+        only the answer for this payment does (the foreign leg of one transaction)."""
+        key = (req.headers.get("authorization") or "").removeprefix("Bearer ")
+        partner = partners.get(key)
+        if partner is None:
+            raise HTTPException(401, "unknown partner")
+        rtt = S_partner["net_delay"]["rtt_ms"].get(partner["id"], 0.0)
+        if rtt:
+            j = S_partner["net_delay"]["jitter"]
+            await asyncio.sleep((rtt + (random.expovariate(1 / (j * rtt)) if j else 0.0)) / 1e3)
+        body = orjson.loads(await req.body())
+        tokens = [bytes.fromhex(t) for t in body["tokens"]][:16]
+        if int(body["epoch"]) != S["epoch"] or S["index"] is None:
+            raise HTTPException(409, f"sponsor is on key period {S['epoch']}")
+        ok, wait = partner_meter.take(partner["id"], len(tokens))
+        if not ok:
+            return ORJSONResponse({"error": "rate limit", "retry_after_s": round(wait, 2)}, status_code=429)
+        S_partner["answered"][partner["id"]] = S_partner["answered"].get(partner["id"], 0) + len(tokens)
+        out = []
+        for t in tokens:
+            lk = S["index"].lookup(t)
+            out.append({"decision": lk.decision, "tier": lk.tier, "via": "sponsor bank in India: " + lk.via,
+                        "source": SOURCES[lk.source_code].key if lk.source_code else None,
+                        "source_code": lk.source_code})
+        return {"results": out, "epoch": S["epoch"]}
+
+    @app.post("/admin/net-delay")
+    async def bank_net_delay(req: Request):
+        """Bench only: modelled round trip for a partner's lookups (bench/bench_network.py)."""
+        if req.headers.get("authorization") != f"Bearer {cfg['admin_secret']}":
+            raise HTTPException(401, "unauthorised")
+        body = orjson.loads(await req.body() or b"{}")
+        S_partner["net_delay"] = {"rtt_ms": {k: float(v) for k, v in body.get("rtt_ms", {}).items()},
+                                  "jitter": float(body.get("jitter", 0.0))}
+        return S_partner["net_delay"]
+
     @app.get("/health")
     async def health():
         return {"bank": bank_id, "display": me["display"], "epoch": S["epoch"], "version": S["version"],
@@ -331,6 +459,10 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
             "switch_log": list(S["switch_log"]), "rejected_bundles": S["rejected_bundles"],
             "counts": S["counts"], "recent": list(S["recent"])[::-1],
             "customer_metering": customer_meter.snapshot(),
+            "downloaded": S["downloaded"],
+            "list_location": (f"kept in India by {sponsor['bank']} (sponsor bank); this firm holds no list"
+                              if sponsor else "held here as tokens"),
+            "partner_lookups_answered": S_partner["answered"],
             "cooling_off_minutes": COOLING_OFF_MINUTES,
         }
 

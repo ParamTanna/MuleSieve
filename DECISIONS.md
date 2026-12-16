@@ -154,7 +154,21 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 
 **Caveats said plainly.**
 - After a correction, an old copy of the list kept by someone still contains the removed token until the next key change. The weekly key change bounds that.
-- Each correction still ships the whole signed list to every bank (about 41 MB at national scale). A signed delta of a few hundred bytes would be the next step; we have not built it.
+- Each correction used to ship the whole signed list to every bank (about 41 MB at national scale). D10a replaces that with a small change file.
+
+### D10a. A correction travels as a change file, and the bank checks the result against the signed list
+
+**Chosen.** When the list builder publishes a correction (same key period, version + 1), it also writes a change file: the confirmed tokens removed and added, the exception tokens removed and added, and for each Bloom filter only the 64-bit words that changed. A bank that holds the previous version fetches the change file (`GET /v1/delta/{epoch}/{from_version}`), applies it to a copy of its list, serialises the result and checks its SHA-256 against the signed manifest, exactly as it checks a full download (D11). Only then does it switch. If anything fails (no change file, a gap of more than one version, a hash mismatch) it downloads the full list as before.
+
+**Why.** A correction that clears one shopkeeper should not move 41 MB to every bank. The change file carries only what changed. The bank still ends up holding a list whose hash is the one the builder signed, so a change file needs no signature of its own: a tampered or wrong change file just produces a list that fails the hash check.
+
+**What it took.** The serialised list had to be byte-for-byte reproducible, or the bank's rebuilt list would never match the signed hash. Python's zip writer stamps the current time into each member; we now write fixed timestamps and sorted member names (`mulesieve/bundle.py::_npz_deterministic`).
+
+**Measured.** Demo-size list: a change file of 5,794 bytes against a 189,693-byte list (`tests/test_correction.py`), and a dropped removal in the change file gives a different hash. End to end, every bank in `tests/test_system.py::test_correction_and_new_flag` switches through the change file. National size: see the README table.
+
+**Considered.** *Signing each change file.* Not needed: the bank verifies the result, which is stronger. *Sending changed identifiers' tokens and letting the bank rebuild.* The bank would have to repeat the builder's Bloom-filter logic exactly; shipping the changed words is simpler and cannot drift. *Binary diff of the two files* (bsdiff-style). Works, but treats the list as opaque bytes and makes the bank run a general-purpose patcher on data from the network.
+
+**The builder also keeps its tokens on disk now.** After each publish it saves the tokens behind the current list, so a restarted builder can still make corrections without re-tokenising the national list (which takes about an hour on a laptop).
 
 ## D11. The list is signed, and banks check it before loading it
 
@@ -234,3 +248,17 @@ This makes the audit signal in D12 concrete and cheap: three numbers per bank pe
 **Limits.** In the demo the bank process sends the switch's message itself, holding the switch's key, because there is no NPCI switch to run. A real deployment needs the lookup number to travel inside the UPI payment message, which is a change to NPCI's message format.
 
 **Measured.** `tests/test_system.py::test_paid_lookup_is_refunded` and `test_only_the_switch_reports_payments`; `tests/test_metering.py`.
+
+## D19. A payment firm outside India never holds the list
+
+**Chosen.** The cross-border payment firm (the Singapore PSP in the demo) does not download the list. It does the oblivious part itself (blinds the payee, gets the holders' answers, checks their proofs, finishes the token), then sends only that token to its Indian sponsor bank (`POST /v1/partner-lookup`). The sponsor bank checks it against its own copy of the list and sends back only the tier for that payment. The partner's lookups are metered at the sponsor bank as well as at the holders. The firm still downloads and checks the signed manifest, so it uses the right key period and public shares.
+
+**Why.** RBI's 2018 direction on storage of payment system data says "the entire data relating to payment systems operated by them are stored in a system only in India", and for cross-border transactions allows that "the data can also be stored in the foreign country, if required" only for the foreign leg of a transaction (RBI/2017-18/153; RBI FAQ on storage of payment system data). A national mule list is fraud intelligence, not a payment message, so the direction arguably does not cover it; but no ruling says so, and shipping a bulk copy abroad is the part a regulator would question. One answer per payment is the foreign leg of that payment. So we do not need the argument.
+
+**What it costs.** One extra round trip from the firm to India per new payee (modelled from Azure's published Singapore to India figures; see the README table). The firm's cache (D15) still saves the oblivious step for repeat payees, but not the sponsor call, because the firm keeps no list.
+
+**What the sponsor bank learns.** The payee's token for this key period and the answer, with the partner's name. It does not learn the payee's identifier. A sponsor bank could try to link tokens across payments within a week; it learns no more than it would from screening its own customers' payments.
+
+**Considered.** *Ship the list to Singapore anyway.* Rejected for the reason above. *Let the holders answer the tier.* Rejected: then the holders would learn which payees are flagged, which D1 exists to prevent. *Private information retrieval from India.* Would hide the token from the sponsor too, at tens of kilobytes per lookup and a server scan per payment; not worth it for a token that is already unlinkable to the payee without two holders' keys.
+
+**Measured.** `tests/test_system.py::test_cross_border_firm_holds_no_list`: the firm holds no list, has downloaded nothing, and screens every demo payee correctly; the sponsor bank counts its answers; an unknown partner key is refused.

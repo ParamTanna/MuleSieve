@@ -51,7 +51,7 @@ from fastapi.responses import FileResponse, ORJSONResponse, Response
 from mulesieve import config as cfgmod
 from mulesieve import dkg
 from mulesieve.builder import BLOOM_SLOT, Scale, apply_correction, build_index, tokenise_all
-from mulesieve.bundle import load_private_key, make_manifest
+from mulesieve.bundle import TierIndex, load_private_key, make_delta, make_manifest
 from mulesieve.client import bulk_tokenise
 from mulesieve.filters import slot_bytes
 from mulesieve.identifiers import encode
@@ -76,6 +76,7 @@ def build_app(cfg: dict) -> FastAPI:
     S = {
         "manifest": None, "bundle": None, "epoch": 0, "version": 0, "pubs": None,
         "src": None, "rec": None, "pop": None, "index": None,   # current epoch's tokens (builder only)
+        "deltas": {},            # D10a: (epoch, from_version) -> change file to from_version + 1
         "jobs": {}, "history": [], "busy": False,
         "corrections": json.loads(corrections_file.read_text()) if corrections_file.exists() else [],
         "additions": json.loads(additions_file.read_text()) if additions_file.exists() else [],
@@ -85,7 +86,23 @@ def build_app(cfg: dict) -> FastAPI:
         S.update(manifest=m, epoch=m["epoch"], version=m.get("version", 1),
                  pubs={int(k): v for k, v in m["public_shares"].items()})
         S["bundle"] = (sdir / f"bundle_{m['epoch']}.npz").read_bytes()
+    # The current key period's tokens, saved after each published list, so a
+    # restarted builder can still make fast corrections (D10) without a rebuild.
+    tok_file = sdir / f"tokens_{S['epoch']}.npz"
+    if S["manifest"] is not None and tok_file.exists():
+        z = np.load(tok_file)
+        if int(z["version"]) == S["version"]:
+            S.update(src=z["src"], rec=z["rec"], pop=z["pop"], index=TierIndex.from_bytes(S["bundle"]))
     lock = threading.Lock()
+
+    def save_tokens(epoch: int, version: int, src, rec, pop):
+        """Runs in a background thread: does not delay publishing. Old key periods' files are deleted."""
+        tmp = sdir / f"tokens_{epoch}.tmp.npz"
+        np.savez(tmp, src=src, rec=rec, pop=pop, version=np.int64(version))
+        tmp.replace(sdir / f"tokens_{epoch}.npz")
+        for f in sdir.glob("tokens_*.npz"):
+            if f.name != f"tokens_{epoch}.npz":
+                f.unlink(missing_ok=True)
     hdr = {"authorization": f"Bearer {admin}"}
 
     def require(req: Request):
@@ -128,6 +145,16 @@ def build_app(cfg: dict) -> FastAPI:
         idx.header["version"] = version
         bundle = idx.to_bytes()
         t["built"] = time.time()
+        # D10a: a correction within the same key period also gets a small change file
+        prev = S["index"]
+        if prev is not None and prebuilt is not None and S["epoch"] == epoch and S["version"] == version - 1:
+            d = make_delta(prev, idx)
+            if d is not None:
+                S["deltas"][(epoch, version - 1)] = d
+                job["change_file_bytes"] = len(d)
+        if S["epoch"] != epoch:
+            S["deltas"] = {}
+        t["change_file_ready"] = time.time()
         manifest = make_manifest(sk, epoch, bundle, pubs, commitments, version)
         (sdir / f"bundle_{epoch}.npz").write_bytes(bundle)
         (sdir / f"manifest_{epoch}.json").write_text(json.dumps(manifest))
@@ -135,6 +162,7 @@ def build_app(cfg: dict) -> FastAPI:
             S.update(manifest=manifest, bundle=bundle, epoch=epoch, version=version,
                      pubs={int(k): v for k, v in pubs.items()}, src=src, rec=rec, pop=pop, index=idx)
         t["published"] = time.time()
+        threading.Thread(target=save_tokens, args=(epoch, version, src, rec, pop), daemon=True).start()
         job["stage"] = "waiting for every bank to switch"
         for b in cfg["banks"].values():
             try:
@@ -305,6 +333,15 @@ def build_app(cfg: dict) -> FastAPI:
         if not S["manifest"]:
             raise HTTPException(404, "no bundle yet")
         return S["manifest"]
+
+    @app.get("/v1/delta/{epoch}/{from_version}")
+    async def delta(epoch: int, from_version: int):
+        """D10a: change file from version from_version to from_version + 1. Not
+        signed on its own: the bank checks its result against the signed manifest."""
+        d = S["deltas"].get((epoch, from_version))
+        if d is None:
+            raise HTTPException(404, "no change file; download the full list")
+        return Response(d, media_type="application/octet-stream")
 
     @app.get("/v1/bundle/{epoch}")
     async def bundle(epoch: int):

@@ -143,8 +143,9 @@ async function refresh() {
   $("#banks").innerHTML = bs.map(([id, b, s]) => !s ? `<div class="box"><h3>${esc(b.display)}</h3>Not reachable.</div>` : `
     <div class="box"><h3><span>${esc(b.display)}</span><a href="${esc(b.url)}/" target="_blank">Open the app</a></h3>
       <dl class="kv"><dt>Key period / version</dt><dd>${s.epoch} / ${s.version}</dd>
-        <dt>List in memory</dt><dd>${s.bundle ? s.bundle.mb_in_memory + " MB of tokens" : "none"}</dd>
-        <dt>Readable identifiers held</dt><dd>${s.bundle ? s.bundle.readable_identifiers_held : "-"}</dd>
+        <dt>List in memory</dt><dd>${s.bundle ? s.bundle.mb_in_memory + " MB of tokens" : "none: " + esc(s.list_location || "")}</dd>
+        <dt>Readable identifiers held</dt><dd>0</dd>
+        <dt>Downloaded</dt><dd>${s.downloaded ? `${s.downloaded.full_lists} full list${s.downloaded.full_lists === 1 ? "" : "s"} (${(s.downloaded.full_bytes / 1e6).toFixed(1)} MB), ${s.downloaded.change_files} change file${s.downloaded.change_files === 1 ? "" : "s"} (${(s.downloaded.change_bytes / 1e3).toFixed(1)} KB)` : "-"}</dd>
         <dt>Checks so far</dt><dd>${Object.entries(s.counts).filter(([, v]) => v).map(([k, v]) => `${k.toLowerCase().replace("_", "-")} ${v}`).join(", ") || "none"}</dd>
         <dt>Last list change</dt><dd>${s.switch_log.length ? esc(s.switch_log[s.switch_log.length - 1].event) : "-"}</dd></dl></div>`).join("");
   // history

@@ -130,7 +130,7 @@ async function loadState() {
     $("#where").textContent = s.country === "IN" ? "Payer's bank in India" : "Payment firm outside India (cross-border)";
     $("#epoch").innerHTML = s.bundle
       ? `Key period <b>${s.epoch}</b>, list version <b>${s.version}</b> · ${s.bundle.mb_in_memory} MB of tokens · <b>0</b> readable identifiers`
-      : "Waiting for the first list...";
+      : (s.list_location && s.epoch ? `Key period <b>${s.epoch}</b> · no list held here: answers come from the sponsor bank in India · <b>0</b> readable identifiers` : "Waiting for the first list...");
   } catch (e) { $("#epoch").textContent = "Screening service not reachable"; }
 }
 
@@ -271,16 +271,17 @@ function showTrace(r) {
         <p class="step-note">Using holders ${esc(used)}. The token is the same every time for this payee in this key period, and it is useless without two key holders.</p>
         ${res.map(x => `<div class="row"><span class="who">${esc(x.identifier)}</span>${strip(x.token_hex)}<span class="meta">token</span></div>`).join("")}
         <div class="row"><span class="who">Time</span><span></span><span class="meta">${t.ms_finalize} ms</span></div></div></li>
-      <li><div><p class="step-title">Checked against the bank's local list</p>
-        <p class="step-note">The list holds only tokens: exact tokens for confirmed flags, and Bloom filters sized from fraud volume for the softer tiers.</p>
+      <li><div><p class="step-title">${t.ms_sponsor !== undefined ? "Checked by the sponsor bank in India" : "Checked against the bank's local list"}</p>
+        <p class="step-note">${t.ms_sponsor !== undefined ? "This firm is outside India, so it holds no list. It sent only the token to its Indian sponsor bank, which checked it and sent back the answer. RBI's 2018 rule keeps payment-system data in India; only this payment's answer crosses the border." : "The list holds only tokens: exact tokens for confirmed flags, and Bloom filters sized from fraud volume for the softer tiers."}</p>
         ${res.map(x => `<div class="row"><span class="who">${esc(x.identifier)}</span><span>${esc(x.via)}</span><span class="meta">${esc(x.decision)}</span></div>`).join("")}
-        <div class="row"><span class="who">Time</span><span></span><span class="meta">${t.ms_lookup} ms</span></div></div></li>
+        <div class="row"><span class="who">Time</span><span></span><span class="meta">${t.ms_sponsor !== undefined ? t.ms_sponsor : t.ms_lookup} ms</span></div></div></li>
     </ol>
     <h2 style="margin-top:22px;font-size:19px">Who learned what</h2>
     <table class="learned">
       <tr><th>Party</th><th>What it saw</th></tr>
       <tr><td>Your bank</td><td>The payee (it has to send the money anyway) and the result.</td></tr>
       ${[1,2,3].map(h => `<tr><td>Key holder ${h}</td><td>${asked.has(h) ? "Random-looking points and a random lookup number. If the payment goes out, the payment switch quotes that number back so the lookup is not counted against your bank. Not the payee, and not whether the payee is flagged." : "Nothing. It was not asked."}</td></tr>`).join("")}
+      ${t.ms_sponsor !== undefined ? `<tr><td>Sponsor bank in India</td><td>The payee's token for this key period, not the payee. It checked the token against the list, which never leaves India, and sent back only the answer (${t.ms_sponsor} ms).</td></tr>` : ""}
       <tr><td>List builder</td><td>Nothing. It is not part of a lookup.</td></tr>
       <tr><td>Other banks</td><td>Nothing.</td></tr>
     </table></div>`;
