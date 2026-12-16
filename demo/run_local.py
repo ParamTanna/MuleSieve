@@ -176,6 +176,13 @@ def main():
         popular = a.popular or min(100_000, max(10_000, a.accounts // 10))
         make_config(state, a.accounts, popular, port_base=a.port_base)
     cfg = json.loads(cfg_path.read_text())
+    sg, bank_a = cfg["banks"].get("DEMO-PSP-SG"), cfg["banks"].get("DEMO-BANK-A")
+    if sg and bank_a and "sponsor" not in sg:     # a config written before D19
+        k = secrets.token_hex(16)
+        bank_a["partners"] = {k: {"id": "DEMO-PSP-SG", "capacity": 6_000, "refill_per_sec": 50}}
+        sg["sponsor"] = {"bank": "DEMO-BANK-A", "partner_key": k}
+        cfg_path.write_text(json.dumps(cfg, indent=2))
+        print("config: the Singapore firm now screens through its sponsor bank (D19)")
     if a.builder_workers:
         cfg["builder_workers"] = a.builder_workers
         cfg_path.write_text(json.dumps(cfg, indent=2))

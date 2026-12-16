@@ -72,12 +72,14 @@ def build_app(cfg: dict) -> FastAPI:
     pool = {"ex": None}
 
     corrections_file = sdir / "corrections.json"
+    history_file = sdir / "history.json"
     additions_file = sdir / "additions.json"              # flags added by fast correction
     S = {
         "manifest": None, "bundle": None, "epoch": 0, "version": 0, "pubs": None,
         "src": None, "rec": None, "pop": None, "index": None,   # current epoch's tokens (builder only)
         "deltas": {},            # D10a: (epoch, from_version) -> change file to from_version + 1
-        "jobs": {}, "history": [], "busy": False,
+        "jobs": {}, "busy": False,
+        "history": json.loads(history_file.read_text()) if history_file.exists() else [],
         "corrections": json.loads(corrections_file.read_text()) if corrections_file.exists() else [],
         "additions": json.loads(additions_file.read_text()) if additions_file.exists() else [],
     }
@@ -196,6 +198,7 @@ def build_app(cfg: dict) -> FastAPI:
         S["history"].append({"kind": kind, "epoch": epoch, "version": version, "note": note,
                              "removed": remove, "timings_s": job["timings_s"],
                              "identifiers": stats["identifiers"], "t": r0})
+        history_file.write_text(json.dumps(S["history"], default=str))
         (sdir / f"job_{epoch}_{version}.json").write_text(json.dumps(job, indent=1, default=str))
 
     def record_corrections(remove, note, epoch):
