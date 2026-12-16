@@ -76,13 +76,14 @@ def main():
     # One synthetic account from the middle of the list: its 3 identifiers
     recs = synth.account_chunk(scale["seed"], 700, scale["accounts"])
     acct = [as_api(x) for x, _ in recs[:3]]
-    if a.corrections_only:       # a second run on the same list: different account, different new flag
-        recs = synth.account_chunk(scale["seed"], 900, scale["accounts"])
+    v = httpx.get(B + "/health").json()["version"]
+    if a.corrections_only:       # a later run on the same list: a fresh account and a fresh new flag each time
+        recs = synth.account_chunk(scale["seed"], 900 + v, scale["accounts"])
         acct = [as_api(x) for x, _ in recs[:3]]
     out["correction_remove_one_account"] = job("/admin/correct", {"remove": acct, "note": "benchmark: wrong flag"})
     out["correction_remove_one_account"]["banks_after"] = banks_after()
     out["correction_add_one_flag"] = job("/admin/correct", {
-        "add": [{"kind": "vpa", "value": f"bench.new.mule{'2' if a.corrections_only else ''}@paydemo", "source": 3}],
+        "add": [{"kind": "vpa", "value": f"bench.new.mule{v if a.corrections_only else ''}@paydemo", "source": 3}],
         "note": "benchmark: new flag"})
     out["correction_add_one_flag"]["banks_after"] = banks_after()
     for k in ("correction_remove_one_account", "correction_add_one_flag"):

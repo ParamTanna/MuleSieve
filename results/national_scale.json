@@ -1,0 +1,268 @@
+{
+  "machine": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel | 18 logical CPUs | Windows-11-10.0.26300-SP0",
+  "note": "all services on one laptop; synthetic identifiers; no network time between data centres",
+  "scale": {
+    "accounts": 3208000,
+    "popular": 100000,
+    "seed": 20261201
+  },
+  "first_build_is_a_key_change": {
+    "kind": "rekey",
+    "epoch": 1,
+    "version": 1,
+    "note": "initial build",
+    "removed": [],
+    "timings_s": {
+      "requested": 0.0,
+      "ceremony_done": 1.012,
+      "tokenised": 6026.02,
+      "built": 6074.662,
+      "published": 6074.809,
+      "all_banks_switched": 6075.607,
+      "old_keys_deleted": 6075.658
+    },
+    "identifiers": 9944814,
+    "t": 1797411770.9378977
+  },
+  "correction_remove_one_account": {
+    "id": "3dd67f6b",
+    "status": "done",
+    "stage": "done",
+    "rows_removed": 3,
+    "banks_not_switched": [],
+    "kind": "correction",
+    "epoch": 1,
+    "version": 2,
+    "stats": {
+      "identifiers": 9944811,
+      "by_source": {
+        "ncrp_complaint": 1927334,
+        "fri_very_high": 64142,
+        "bank_suspected": 2888120,
+        "fri_high": 96458,
+        "registry_reported": 4808555,
+        "fri_medium": 160202
+      },
+      "confirmed_entries": 1991476,
+      "exception_entries": 3,
+      "popular_checked": 100000,
+      "bloom": {
+        "bank_suspected": {
+          "n": 2888123,
+          "m_bits": 90986677,
+          "k": 22,
+          "target_fpr": 2.669870446289244e-07,
+          "bits_per_id": 31.5,
+          "mb": 11.373
+        },
+        "fri_high": {
+          "n": 96458,
+          "m_bits": 3038813,
+          "k": 22,
+          "target_fpr": 2.669870446289244e-07,
+          "bits_per_id": 31.5,
+          "mb": 0.38
+        },
+        "registry_reported": {
+          "n": 4808555,
+          "m_bits": 128442317,
+          "k": 19,
+          "target_fpr": 2.669870446289244e-06,
+          "bits_per_id": 26.71,
+          "mb": 16.055
+        },
+        "fri_medium": {
+          "n": 160202,
+          "m_bits": 4279201,
+          "k": 19,
+          "target_fpr": 2.669870446289244e-06,
+          "bits_per_id": 26.71,
+          "mb": 0.535
+        }
+      },
+      "mb_confirmed": 17.923,
+      "mb_total": 46.267,
+      "correction": {
+        "removed": 3,
+        "added": 0,
+        "removed_via_exception_list": 3
+      }
+    },
+    "bundle_mb": 46.27,
+    "timings_s": {
+      "requested": 0.0,
+      "tokenised": 1.867,
+      "built": 3.23,
+      "published": 3.418,
+      "all_banks_switched": 4.107
+    },
+    "bank_switch_s": {
+      "DEMO-BANK-A": 3.987,
+      "DEMO-PSP-SG": 4.107
+    },
+    "wall_s": 5.084,
+    "banks_after": {
+      "DEMO-BANK-A": {
+        "version": 2,
+        "downloaded": null,
+        "last_change": {
+          "t": 1797417885.6570358,
+          "event": "correction: epoch 1 version 2",
+          "bundle_mb": 46.27
+        },
+        "list_mb": 46.267
+      },
+      "DEMO-PSP-SG": {
+        "version": 2,
+        "downloaded": null,
+        "last_change": {
+          "t": 1797417885.7328255,
+          "event": "correction: epoch 1 version 2",
+          "bundle_mb": 46.27
+        },
+        "list_mb": 46.267
+      }
+    }
+  },
+  "correction_add_one_flag": {
+    "id": "ee7ca9b6",
+    "status": "done",
+    "stage": "done",
+    "rows_removed": 0,
+    "banks_not_switched": [],
+    "kind": "correction",
+    "epoch": 1,
+    "version": 3,
+    "stats": {
+      "identifiers": 9944812,
+      "by_source": {
+        "ncrp_complaint": 1927334,
+        "fri_very_high": 64142,
+        "bank_suspected": 2888121,
+        "fri_high": 96458,
+        "registry_reported": 4808555,
+        "fri_medium": 160202
+      },
+      "confirmed_entries": 1991476,
+      "exception_entries": 3,
+      "popular_checked": 100000,
+      "bloom": {
+        "bank_suspected": {
+          "n": 2888123,
+          "m_bits": 90986677,
+          "k": 22,
+          "target_fpr": 2.669870446289244e-07,
+          "bits_per_id": 31.5,
+          "mb": 11.373
+        },
+        "fri_high": {
+          "n": 96458,
+          "m_bits": 3038813,
+          "k": 22,
+          "target_fpr": 2.669870446289244e-07,
+          "bits_per_id": 31.5,
+          "mb": 0.38
+        },
+        "registry_reported": {
+          "n": 4808555,
+          "m_bits": 128442317,
+          "k": 19,
+          "target_fpr": 2.669870446289244e-06,
+          "bits_per_id": 26.71,
+          "mb": 16.055
+        },
+        "fri_medium": {
+          "n": 160202,
+          "m_bits": 4279201,
+          "k": 19,
+          "target_fpr": 2.669870446289244e-06,
+          "bits_per_id": 26.71,
+          "mb": 0.535
+        }
+      },
+      "mb_confirmed": 17.923,
+      "mb_total": 46.267,
+      "correction": {
+        "removed": 0,
+        "added": 1,
+        "removed_via_exception_list": 0
+      }
+    },
+    "bundle_mb": 46.27,
+    "timings_s": {
+      "requested": 0.0,
+      "tokenised": 1.528,
+      "built": 3.243,
+      "published": 3.447,
+      "all_banks_switched": 4.099
+    },
+    "bank_switch_s": {
+      "DEMO-BANK-A": 3.987,
+      "DEMO-PSP-SG": 4.099
+    },
+    "wall_s": 5.382,
+    "banks_after": {
+      "DEMO-BANK-A": {
+        "version": 3,
+        "downloaded": null,
+        "last_change": {
+          "t": 1797417891.8740125,
+          "event": "correction: epoch 1 version 3",
+          "bundle_mb": 46.27
+        },
+        "list_mb": 46.267
+      },
+      "DEMO-PSP-SG": {
+        "version": 3,
+        "downloaded": null,
+        "last_change": {
+          "t": 1797417891.9396482,
+          "event": "correction: epoch 1 version 3",
+          "bundle_mb": 46.27
+        },
+        "list_mb": 46.267
+      }
+    }
+  },
+  "leak_test": {
+    "candidates": 20000,
+    "flagged_among_candidates": 5000,
+    "epoch": 1,
+    "A_hashed_list": {
+      "found": 5000,
+      "of": 5000,
+      "seconds": 0.048,
+      "what_it_means": "every flagged number recovered"
+    },
+    "B_bundle_only": {
+      "found": 0,
+      "of": 5000,
+      "seconds": 21.154
+    },
+    "C_bundle_plus_one_share": {
+      "found": 0,
+      "of": 5000,
+      "seconds": 16.645
+    },
+    "D_bundle_plus_two_shares": {
+      "found": 5022,
+      "of": 5000,
+      "seconds": 15.272,
+      "what_it_means": "two holders together can rebuild the key; this is why they must be separate institutions"
+    },
+    "note_old_epochs": "Holders delete a share once every bank has moved to the next epoch, so a bundle stolen earlier cannot be attacked with shares stolen later.",
+    "wall_s": 54.2
+  },
+  "insider_test": {
+    "client": "DEMO-COOP-BANK-B",
+    "allowance_per_sec": 20,
+    "burst": 3000,
+    "lookups_sent": 3250,
+    "lookups_answered": 3000,
+    "blocked_after": 3250,
+    "retry_after_s": 10.3,
+    "days_to_test_all_mobiles_at_this_allowance": 2315,
+    "days_for_largest_bank_allowance": 23.1,
+    "note": "Metering does not make bulk testing impossible for a large bank; it makes it slow and visible. A bank whose lookups far exceed its new-payee payments for weeks stands out in the holders' counts (NPCI, as a holder, knows each bank's payment volume)."
+  }
+}

@@ -12,3 +12,6 @@ __pycache__/
 *.pyc
 national_run.log
 demo_video/raw/
+national_keep.log
+results_national_bench.log
+national_benches.log

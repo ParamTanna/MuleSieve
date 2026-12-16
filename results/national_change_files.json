@@ -1,0 +1,234 @@
+{
+  "machine": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel | 18 logical CPUs | Windows-11-10.0.26300-SP0",
+  "note": "all services on one laptop; synthetic identifiers; no network time between data centres",
+  "scale": {
+    "accounts": 3208000,
+    "popular": 100000,
+    "seed": 20261201
+  },
+  "first_build_is_a_key_change": null,
+  "correction_remove_one_account": {
+    "id": "7c25ed20",
+    "status": "done",
+    "stage": "done",
+    "rows_removed": 3,
+    "change_file_bytes": 5347,
+    "banks_not_switched": [],
+    "kind": "correction",
+    "epoch": 1,
+    "version": 8,
+    "stats": {
+      "bloom": {
+        "bank_suspected": {
+          "bits_per_id": 31.5,
+          "k": 22,
+          "m_bits": 90986677,
+          "mb": 11.373,
+          "n": 2888123,
+          "target_fpr": 2.669870446289244e-07
+        },
+        "fri_high": {
+          "bits_per_id": 31.5,
+          "k": 22,
+          "m_bits": 3038813,
+          "mb": 0.38,
+          "n": 96458,
+          "target_fpr": 2.669870446289244e-07
+        },
+        "fri_medium": {
+          "bits_per_id": 26.71,
+          "k": 19,
+          "m_bits": 4279201,
+          "mb": 0.535,
+          "n": 160202,
+          "target_fpr": 2.669870446289244e-06
+        },
+        "registry_reported": {
+          "bits_per_id": 26.71,
+          "k": 19,
+          "m_bits": 128442317,
+          "mb": 16.055,
+          "n": 4808555,
+          "target_fpr": 2.669870446289244e-06
+        }
+      },
+      "by_source": {
+        "ncrp_complaint": 1927331,
+        "fri_very_high": 64142,
+        "bank_suspected": 2888120,
+        "fri_high": 96458,
+        "registry_reported": 4808555,
+        "fri_medium": 160202
+      },
+      "confirmed_entries": 1991473,
+      "correction": {
+        "removed": 3,
+        "added": 0,
+        "removed_via_exception_list": 3
+      },
+      "exception_entries": 6,
+      "identifiers": 9944808,
+      "mb_confirmed": 17.923,
+      "mb_total": 46.267,
+      "popular_checked": 100000
+    },
+    "bundle_mb": 46.27,
+    "timings_s": {
+      "requested": 0.0,
+      "tokenised": 1.638,
+      "built": 2.762,
+      "change_file_ready": 3.07,
+      "published": 3.237,
+      "all_banks_switched": 3.55
+    },
+    "bank_switch_s": {
+      "DEMO-PSP-SG": 3.333,
+      "DEMO-BANK-A": 3.55
+    },
+    "wall_s": 4.718,
+    "banks_after": {
+      "DEMO-BANK-A": {
+        "version": 8,
+        "downloaded": {
+          "full_lists": 1,
+          "full_bytes": 46270131,
+          "change_files": 3,
+          "change_bytes": 15987
+        },
+        "last_change": {
+          "t": 1797418117.52701,
+          "event": "correction: epoch 1 version 8 (change file, 5,347 bytes; checked against the signed list)",
+          "bundle_mb": 46.27,
+          "change_bytes": 5347
+        },
+        "list_mb": 46.267
+      },
+      "DEMO-PSP-SG": {
+        "version": 8,
+        "downloaded": {
+          "full_lists": 0,
+          "full_bytes": 0,
+          "change_files": 0,
+          "change_bytes": 0
+        },
+        "last_change": {
+          "t": 1797418117.2569418,
+          "event": "signed manifest 1.8 checked; list stays with the sponsor bank in India"
+        },
+        "list_mb": null
+      }
+    }
+  },
+  "correction_add_one_flag": {
+    "id": "ff64110b",
+    "status": "done",
+    "stage": "done",
+    "rows_removed": 0,
+    "change_file_bytes": 5401,
+    "banks_not_switched": [],
+    "kind": "correction",
+    "epoch": 1,
+    "version": 9,
+    "stats": {
+      "bloom": {
+        "bank_suspected": {
+          "bits_per_id": 31.5,
+          "k": 22,
+          "m_bits": 90986677,
+          "mb": 11.373,
+          "n": 2888123,
+          "target_fpr": 2.669870446289244e-07
+        },
+        "fri_high": {
+          "bits_per_id": 31.5,
+          "k": 22,
+          "m_bits": 3038813,
+          "mb": 0.38,
+          "n": 96458,
+          "target_fpr": 2.669870446289244e-07
+        },
+        "fri_medium": {
+          "bits_per_id": 26.71,
+          "k": 19,
+          "m_bits": 4279201,
+          "mb": 0.535,
+          "n": 160202,
+          "target_fpr": 2.669870446289244e-06
+        },
+        "registry_reported": {
+          "bits_per_id": 26.71,
+          "k": 19,
+          "m_bits": 128442317,
+          "mb": 16.055,
+          "n": 4808555,
+          "target_fpr": 2.669870446289244e-06
+        }
+      },
+      "by_source": {
+        "ncrp_complaint": 1927331,
+        "fri_very_high": 64142,
+        "bank_suspected": 2888121,
+        "fri_high": 96458,
+        "registry_reported": 4808555,
+        "fri_medium": 160202
+      },
+      "confirmed_entries": 1991473,
+      "correction": {
+        "removed": 0,
+        "added": 1,
+        "removed_via_exception_list": 0
+      },
+      "exception_entries": 6,
+      "identifiers": 9944809,
+      "mb_confirmed": 17.923,
+      "mb_total": 46.267,
+      "popular_checked": 100000
+    },
+    "bundle_mb": 46.27,
+    "timings_s": {
+      "requested": 0.0,
+      "tokenised": 1.512,
+      "built": 2.933,
+      "change_file_ready": 3.266,
+      "published": 3.51,
+      "all_banks_switched": 3.854
+    },
+    "bank_switch_s": {
+      "DEMO-PSP-SG": 3.589,
+      "DEMO-BANK-A": 3.854
+    },
+    "wall_s": 5.123,
+    "banks_after": {
+      "DEMO-BANK-A": {
+        "version": 9,
+        "downloaded": {
+          "full_lists": 1,
+          "full_bytes": 46270131,
+          "change_files": 4,
+          "change_bytes": 21388
+        },
+        "last_change": {
+          "t": 1797418123.7484927,
+          "event": "correction: epoch 1 version 9 (change file, 5,401 bytes; checked against the signed list)",
+          "bundle_mb": 46.27,
+          "change_bytes": 5401
+        },
+        "list_mb": 46.267
+      },
+      "DEMO-PSP-SG": {
+        "version": 9,
+        "downloaded": {
+          "full_lists": 0,
+          "full_bytes": 0,
+          "change_files": 0,
+          "change_bytes": 0
+        },
+        "last_change": {
+          "t": 1797418123.437082,
+          "event": "signed manifest 1.9 checked; list stays with the sponsor bank in India"
+        },
+        "list_mb": null
+      }
+    }
+  }
+}
