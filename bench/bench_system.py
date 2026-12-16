@@ -1,6 +1,8 @@
 """Benchmarks of the running system (start it first with demo.run_local).
 
     python -m bench.bench_system            # writes results/system_benchmark.json
+    python -m bench.bench_system --out two_region_measured.json --no-load --where "laptop in X, holder 3 in Azure Central India"
+        # the real two-region measurement (DEPLOY_TWO_REGIONS.md)
 
 What is measured, all through the bank's real HTTP API with real key holders,
 real DLEQ proofs and the real token list (nothing is mocked):
@@ -19,6 +21,7 @@ is not included here; see DESIGN.md for that.
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -116,18 +119,26 @@ async def main():
         httpx.post(f"{CFG['holders']['2']['url']}/admin/down", headers=ADMIN, json={"down": False})
     print(res["holder2_offline"])
 
+    if ARGS.where:
+        res["where"] = ARGS.where
+        res["measured_at"] = time.strftime("%Y-%m-%d %H:%M %Z")
     print("3. open-loop load ...")
     res["load"] = []
-    for rate in (50, 100, 200, 400, 800):
+    for rate in (() if ARGS.no_load else (50, 100, 200, 400, 800)):
         r = await open_loop(rate, 10)
         print(r)
         res["load"].append(r)
         if r.get("p95_ms", 1e9) > 1000:
             break
-    out = ROOT / "results" / "system_benchmark.json"
+    out = ROOT / "results" / ARGS.out
     out.write_text(json.dumps(res, indent=2))
     print("wrote", out)
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="system_benchmark.json")
+    ap.add_argument("--no-load", action="store_true", help="skip the load test (across the internet it measures the home connection)")
+    ap.add_argument("--where", default="", help="where each machine was, saved with the result")
+    ARGS = ap.parse_args()
     asyncio.run(main())
