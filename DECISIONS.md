@@ -221,7 +221,7 @@ The last row is the honest limit: two holders together can rebuild the key. That
 **Why.** D12 caps bulk testing, but a cap alone treats an honest bank and an insider the same: both spend tokens. The difference between them is that honest lookups end in payments. Bulk testing, by its nature, pays no one. With the refund:
 
 - an honest bank barely drains its bucket, so its cap can be set much tighter than its peak traffic;
-- an insider's lookups are charged in full, and the holders' counts show a "followed by a payment" share near zero for that bank. In the dashboard the insider's 3,000 lookups show 0% followed by a payment, while the payment app's traffic shows close to 100%.
+- an insider's lookups are charged in full, and the holders' counts show a "followed by a payment" share near zero for that bank. *Measured* in the demo: the payment app's bank had 30 of 33 lookups followed by a payment (91%; the 3 unpaid were a stopped payment, a cancelled hold and a check with no payment), while the insider's 3,000 lookups had 0%.
 
 This makes the audit signal in D12 concrete and cheap: three numbers per bank per day, already counted.
 

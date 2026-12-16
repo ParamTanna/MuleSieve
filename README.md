@@ -185,6 +185,10 @@ That is why one false positive in the wrong place matters so much, and why the e
 
 In December 2026 we turned the notebooks into a running system. Six programs talk to each other over HTTP, the way separate institutions would:
 
+**Watch it run:** [demo_video/MuleSieve_demo.mp4](demo_video/MuleSieve_demo.mp4) (49 seconds, recorded from the live system): a payment stopped with its reason, a 60-minute hold, a wrongly flagged shop removed from every bank in about a second, and the leak test.
+
+The six programs:
+
 | Program | Plays the part of | What it does |
 |---|---|---|
 | `services/keyholder.py` (x3) | For example RBIH, NPCI and I4C | Holds one share of the key. Answers blinded lookups with a DLEQ proof. Meters lookups per institution, and refunds a lookup when the payment switch reports that a payment followed it (as Brazil's Pix directory does). |
@@ -213,14 +217,14 @@ flowchart LR
 ```
 pip install -r requirements.txt
 python -m demo.run_local                    # 1 lakh synthetic accounts, about 2 minutes to build
-python -m demo.run_local --accounts 3208000 # the size of the real registry: about an hour, and more free memory than our laptop had
+python -m demo.run_local --accounts 3208000 # the size of the real registry: about an hour; needs more free memory than our laptop had
 ```
 
 Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard at http://127.0.0.1:8100/. The Singapore payment firm's app is at http://127.0.0.1:8301/.
 
 **What the payment app shows.** A customer enters a payee. The bank blinds the identifier, two key holders answer with proofs, the bank builds the token and checks its signed list. The screen shows the decision (stop, 60-minute cooling-off, warning or clear) with the reason and who flagged the payee, and next to it what each party saw: the holders see only random-looking points.
 
-**What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance. Next to each bank it shows the share of its lookups that were followed by a real payment: near 100% for the payment app, 0% for the insider.
+**What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance. Next to each bank it shows the share of its lookups that were followed by a real payment: 91% for the payment app's bank in our run (30 of 33; the rest were a stopped payment, a cancelled hold and a check with no payment), 0% for the insider's 3,000 lookups.
 
 **Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, and that a bank refuses a tampered or replayed older list, and that a paid lookup is refunded while only the payment switch may report payments. 28 tests pass.
 
@@ -235,11 +239,11 @@ All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB). Network time betwe
 | Repeat payee (bank's cache) | about 0.15 ms, no holder contacted | same |
 | One bank process under open-loop load | 350 lookups a second, 95% under 66 ms | `results/scale_benchmark.json` |
 | Two bank processes | 700 lookups a second, 95% under 89 ms | same |
-| With modelled delay between regions (Azure published median round trips; not a measurement) | not run yet; the script is ready (`bench/bench_network.py`, needs the services running) | `results/network_model.json` |
+| With modelled delay between regions (Azure published median round trips; not a measurement) | Modelled, not measured. Bank A (holders 1, 5 and 22 ms away): median 15.6 ms, 99th percentile 17.7 ms. Singapore payment firm (holders 50 and 37 ms away): median 64 ms, 99th percentile 94 ms. Bank A with its nearest holder down: median 46 ms. One holder answering 300 ms late: median 201 ms, because the third holder is asked after 150 ms. The laptop's CPU ran at about half speed during this run, so the computing part is higher than in the rows above | `results/network_model.json` |
 | National-scale list | 99.4 lakh identifiers, 46 MB per bank | `results/national_offline.json` |
-| Full build = one key change, national scale | Turning the list into tokens through the holders: about an hour on this laptop (projected; the run reached 1,226 of 1,816 chunks at about 2 s each before it was stopped for lack of memory). Building the signed list from the tokens: 18.2 s | same |
+| Full build = one key change, national scale | Turning the list into tokens through the running holders, every proof checked: about 3,000 identifiers a second on this laptop, so about an hour for the whole list (projected). We ran it twice; both runs passed 73 lakh identifiers (1,223 and 1,226 of 1,816 chunks) and were then stopped because the laptop ran out of free memory, with other programs open, not because of an error. Building the signed list from the tokens: 18.2 s | same |
 | Correction (remove one account's 3 identifiers), national scale | 0.81 s at the list builder and 0.08 s at each bank to verify and load the new list, plus sending the 46 MB file (about 0.4 s at 1 Gbps; not measured) | same |
-| Leak test (20,000 numbers) | not run on the national-size list. On a small list (the harder case for Bloom filters), 20,000 numbers with 500 flagged: hashed list 500 found; token list alone 0; token list and one key share 0; two key shares 500. On the national-size list, 0 of 20,000 random payees matched | same |
+| Leak test (20,000 numbers) | Demo list (3.1 lakh identifiers), 20,000 numbers of which 5,000 flagged: hashed list 5,000 found; token list alone 0; token list and one key share 0; two key shares 5,000. Same result on the end-to-end test's small list (500 of 500 against 0), the harder case for Bloom filters. On the national-size list, 0 of 20,000 random payees matched | same |
 
 ### 5.2 What building it taught us
 
