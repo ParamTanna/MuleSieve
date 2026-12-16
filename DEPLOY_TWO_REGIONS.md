@@ -6,7 +6,7 @@ Everything in `results/` ran on one laptop, and `results/network_model.json` onl
 
 ## 0. Create the cloud machine
 
-Any provider works. Azure for Students gives free credit with a college email and no card (azure.microsoft.com/free/students).
+Any provider works. The notes below mention Azure where a setting has a provider-specific name.
 
 - Create a virtual machine: Ubuntu 24.04, size B1s or B2s, region **Central India** (Pune) or **South India** (Chennai).
 - Authentication: SSH key (Azure can create one; keep the `.pem` file).
@@ -79,7 +79,7 @@ The first command gives two numbers:
 
 `--no-load` skips the load test: across a home connection it would measure the connection, not the system. The second command measures the plain round trip to the VM, so the screening time can be split into network and work.
 
-## 5. What to send back
+## 5. What to record
 
 - `results/two_region_measured.json` and `results/ping_holder.json`.
 - Where the laptop was (city, Wi-Fi or mobile hotspot), the VM region and size, and the time of day. The laptop's home connection is part of what gets measured; a bank's data centre would be much closer to the holders than a home connection is.

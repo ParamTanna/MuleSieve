@@ -85,7 +85,7 @@ Numbers marked *measured* come from `tests/`, `bench/` and `results/` in this re
 
 **Why.** MuleSieve is an extra check on top of what banks already do. If an outage at the key holders could stop UPI payments, it would become a single point of failure for the payment system, which no regulator would accept. The bank's own fraud checks still run.
 
-**Our judgement.** This is not set by any rule. A bank could choose to hold high-value payments when screening is down. We say so on stage if asked.
+**Our judgement.** This is not set by any rule. A bank could choose to hold high-value payments when screening is down.
 
 ## D7. Confirmed flags are stored exactly
 
@@ -187,7 +187,7 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 - *Holder to bank.* Each institution gets an allowance sized to its traffic. An insider who wants to test every mobile number in bulk runs into it. Measured in the demo: the small co-operative bank's insider was refused after its allowance of 3,000, and at 20 lookups a second, testing 4 x 10^9 numbers would take about 6.3 years.
 - *Bank to customer.* 100 lookups, refilled at 2 a minute, as Brazil's Pix directory does for payee lookups by end users.
 
-**What it does not stop.** A large bank's allowance must cover its real traffic, so an insider there could test many more numbers. Two things limit this: every lookup is counted per institution at three separate holders, and a bank's lookups should be close to its new-payee payments. A gap between the two is an audit signal. We say on stage that metering slows bulk testing and makes it visible; it does not make it impossible.
+**What it does not stop.** A large bank's allowance must cover its real traffic, so an insider there could test many more numbers. Two things limit this: every lookup is counted per institution at three separate holders, and a bank's lookups should be close to its new-payee payments. A gap between the two is an audit signal. Metering slows bulk testing and makes it visible; it does not make it impossible.
 
 **Source.** Banco Central do Brasil, DICT API manual (version 8.5), rate limiting by token bucket. The refund for lookups followed by a payment is D18.
 
