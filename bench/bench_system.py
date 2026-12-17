@@ -106,7 +106,10 @@ async def open_loop(rate: float, seconds: float):
 async def main():
     res = {"machine": f"{platform.processor() or platform.machine()} | {os.cpu_count()} logical CPUs | "
                       f"{platform.platform()}",
-           "scale": CFG["scale"], "note": "all parties and the load generator on one laptop"}
+           "scale": CFG["scale"]}
+    remote = [n for n, h in CFG["holders"].items() if not h["url"].startswith(("http://127.0.0.1", "http://localhost"))]
+    res["note"] = (f"key holder(s) {', '.join(remote)} on another machine, everything else on this one; see 'where'"
+                   if remote else "all parties and the load generator on one laptop")
     print("1. sequential latency, new payees ...")
     res["sequential"] = await sequential(500)
     print(res["sequential"])

@@ -120,7 +120,7 @@ The closest work is Scarlet Pets (Asif et al., IEEE Transactions on Privacy 2024
 ## Open questions
 
 - Who holds the key shares, and under what legal basis.
-- Network latency between holders in different data centres (modelled from Azure's published figures, not measured; the working system ran on one laptop).
+- Network latency between data centres. Modelled from Azure's published figures, and measured once on one real path: a laptop on home Wi-Fi to a key holder in Pune, median 42.9 ms. A measurement between two data centres is still to do.
 - Carrying the lookup reference inside the UPI payment message, so NPCI's switch can report paid lookups (D18). This needs a change to NPCI's message format.
 - How a cross-border version would work for UPI-PayNow or Project Nexus, with each country keeping its own key shares. Today a foreign firm asks an Indian sponsor bank per payment (D19).
 - Graded, ageing signals, as Brazil's Pix directory returns (counts over 90 days, 12 months and 60 months, with marks dropped after 60 months), instead of a fixed tier.

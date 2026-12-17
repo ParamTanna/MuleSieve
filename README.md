@@ -169,6 +169,19 @@ We used IBM's AMLworld synthetic transactions (HI-Small, 5,177 laundering paymen
 
 Pooling flags several times more payments. Slow reporting loses most of that gain, so speed matters as much as sharing. This is synthetic laundering data, not Indian fraud data: it shows the mechanism, not an Indian estimate.
 
+**On the larger files.** The same notebook (set `SIZE`) on the two Medium files, about 3.2 crore transactions each. HI has a higher share of laundering, LI a lower one. A re-run of HI-Small reproduced the table above exactly.
+
+| Reporting delay | HI-Medium (35,230 laundering payments): own / pooled / lift | LI-Medium (16,041): own / pooled / lift |
+|---|---:|---:|
+| 1 hour | 6.4% / 24.2% / 3.8x | 2.4% / 8.6% / 3.6x |
+| 6 hours | 6.3% / 23.5% / 3.7x | 2.3% / 8.3% / 3.5x |
+| 24 hours | 5.9% / 20.8% / 3.5x | 2.2% / 7.1% / 3.3x |
+| 72 hours | 4.8% / 13.7% / 2.8x | 1.7% / 4.1% / 2.5x |
+
+The lift holds on a file six times larger, and on the lower-laundering file the rates are lower but the lift is about the same, so it is not an artefact of a high laundering share. Files: `results/pooling_amlworld_hi_medium.csv`, `results/pooling_amlworld_li_medium.csv` and the matching figures.
+
+A bug found on the way: pandas 3 stores timestamps in microseconds, and the notebook's old `astype("int64") // 10**9` assumed nanoseconds, so every reporting delay became about 1,000 times too long and nothing was ever caught. The notebook now converts with `dt.total_seconds()`, which gives the same results on any pandas.
+
 ### 4.6 How concentrated is payee traffic? (`03_payment_data.ipynb`)
 
 With Zipf popularity (s = 0.85) over 1 crore payees:
@@ -231,7 +244,7 @@ Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard
 
 ### 5.1 Measured
 
-All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB, on mains power). The services ran the full national-size list: 32,08,000 flagged synthetic accounts, 99,44,814 identifiers, built through the running key holders. Network time between data centres is modelled, not measured (last row but one). On battery this laptop caps its CPU at about half speed, so every timing below was taken on mains power.
+All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB, on mains power). The services ran the full national-size list: 32,08,000 flagged synthetic accounts, 99,44,814 identifiers, built through the running key holders. Network time between data centres is modelled from published figures, and measured once on one real path with a key holder on a cloud machine (the two rows after the correction). On battery this laptop caps its CPU at about half speed, so every timing below was taken on mains power.
 
 | What | Result | File |
 |---|---|---|
@@ -243,6 +256,7 @@ All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB, on mains power). Th
 | One bank process under open-loop load | 350 lookups a second with 95% under 55 ms; 500 a second with 95% under 139 ms. A second bank process did not raise this, because the three holders, both banks and the load generators all share the same laptop | `results/scale_benchmark.json` |
 | Correction (remove one account's 3 identifiers), national scale | Before change files: 4.1 s from request to every bank switched, with the whole 46 MB list sent to each bank. With change files (D10a): 3.6 s, and each bank downloads 5.3 KB instead of 46 MB, rebuilds the list and checks it against the signed hash. Making the change file takes the builder 0.26 s; applying it takes the bank 0.09 s | `results/national_scale.json`, `results/national_change_files.json` |
 | With modelled delay between regions (Azure published median round trips; not a measurement) | Bank A (holders 1, 5 and 22 ms away): median 11.2 ms, 99th percentile 13.9 ms. With its nearest holder down: median 31.6 ms. One holder answering 300 ms late: median 183 ms, because the third holder is asked after 150 ms. Singapore payment firm (holders 50 and 37 ms away, then its sponsor bank in India 56 ms away, D19): median 125 ms, 99th percentile 151 ms | `results/network_model.json` |
+| Measured once across regions: laptop in Surat on home Wi-Fi, key holder 3 on an Azure VM in Central India (Pune), 17 Dec 2026, 20,000-account list | With holder 2 offline, so every lookup needs the Pune holder: median 42.9 ms, 95th percentile 50.4 ms, 99th 155 ms (200 lookups). The plain round trip to the VM was 32.9 ms, so about 10 ms is everything else. Local baseline on the same laptop: 6.5 ms. This path includes a home Wi-Fi connection; a bank's data centre would sit much closer to the holders. One path, one time of day | `results/two_region_measured.json`, `results/ping_holder.json` |
 | Leak test, national-size list | 20,000 mobile numbers, of which 5,000 flagged. Hashed list: 5,000 found in 0.05 s. Token list alone: 0. Token list and one key share: 0. Two key shares: all 5,000 (plus 22 innocent numbers caught by the Bloom filters' expected false positives). Same pattern on the demo list and the end-to-end test's small list | `results/national_scale.json` |
 | Insider bulk lookups at a small bank | Cut off after 3,000 lookups (its burst); at its allowance, testing every mobile number would take about 2,315 days | same |
 
@@ -302,7 +316,7 @@ MuleSieve/
 - Fraud complaints per day stand in for real warnings per day.
 
 **Not built yet:**
-- a real measurement between data centres (we model it from Azure's published round trips; everything ran on one laptop);
+- a measurement between two data centres. We measured one real path (home Wi-Fi to a key holder in Pune, 42.9 ms) and model the rest from Azure's published round trips;
 - the lookup number inside the UPI payment message, so that NPCI's switch can report paid lookups (D18; in the demo the bank sends that message on the switch's behalf);
 - the legal set-up for who holds the key shares. Our reading of the law, with sources, is in `DESIGN.md`.
 

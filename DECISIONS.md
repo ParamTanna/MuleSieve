@@ -75,7 +75,9 @@ Numbers marked *measured* come from `tests/`, `bench/` and `results/` in this re
 
 **The list builder follows the same rule.** It tokenises the list in bulk through a pair of holders. If one fails, it uses the third, and keeps retrying for a while. The first version did not, and a single holder restart stopped a national-scale build an hour in. `tests/test_system.py` now runs a correction with a holder down.
 
-**Across regions (modelled).** `bench/bench_network.py` adds round-trip delays at the holders from Microsoft's published medians between Azure regions in India and Singapore; results are in `results/network_model.json`, labelled as modelled. The real measurement, with one holder on a cloud machine, is described in `DEPLOY_TWO_REGIONS.md` and has not been run yet.
+**Across regions (modelled).** `bench/bench_network.py` adds round-trip delays at the holders from Microsoft's published medians between Azure regions in India and Singapore; results are in `results/network_model.json`, labelled as modelled.
+
+**Across regions (measured once).** Following `DEPLOY_TWO_REGIONS.md`, holder 3 ran on an Azure VM in Central India (Pune) and everything else on a laptop in Surat on home Wi-Fi (17 Dec 2026). With holder 2 offline, so every lookup needed the Pune holder, the median was 42.9 ms (95th percentile 50.4 ms); the plain round trip was 32.9 ms (`results/two_region_measured.json`). The home connection is part of that path; between data centres it would be shorter.
 
 **Source.** Dean and Barroso, *The Tail at Scale* (CACM, 2013): hedged requests sent after a short delay cut tail latency at a small cost in extra load.
 

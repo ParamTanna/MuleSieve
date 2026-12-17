@@ -8,7 +8,7 @@ Everything in `results/` ran on one laptop, and `results/network_model.json` onl
 
 Any provider works. The notes below mention Azure where a setting has a provider-specific name.
 
-- Create a virtual machine: Ubuntu 24.04, size B1s or B2s, region **Central India** (Pune) or **South India** (Chennai).
+- Create a virtual machine: Ubuntu 24.04, a small size such as B2s_v2, region **Central India** (Pune) or **South India** (Chennai). If the subscription has no quota for one size in that region, pick another small size (on 17 Dec 2026 a student subscription had no D-series quota in Central India; B2s_v2 worked).
 - Authentication: SSH key (Azure can create one; keep the `.pem` file).
 - Networking: allow inbound **SSH (22)**. After it is created, add an inbound rule for **TCP 8103** (Networking, Add inbound port rule).
 - Note the public IP address. Below it is `VM_IP`, and the user name is `USER`.
@@ -22,6 +22,8 @@ python -m demo.run_local --accounts 20000 --remote-holder 3=http://VM_IP:8103 --
 ```
 
 This writes `demo_state/config.json` with key holder 3 at the VM's address. It **deletes any existing `demo_state` folder first**, so do not run it in a folder holding a build you want to keep. The file holds demo secrets only. 20,000 accounts keeps the first build short, because part of it now crosses the internet.
+
+This step also creates the list builder's signing key inside `demo_state`. If you delete `demo_state` later, run this step again and copy the new `config.json` to the VM; otherwise the VM's holder and the laptop disagree.
 
 ## 2. Start key holder 3 on the VM
 
@@ -52,10 +54,12 @@ Leave it running.
 During the key ceremony each holder sends shares directly to the others. The laptop is behind a router, so the VM cannot reach it. An SSH reverse tunnel fixes that: on the VM, `127.0.0.1:8101` and `127.0.0.1:8102` then lead to the laptop's holders, which is what the config file says. From the laptop, in a third terminal:
 
 ```
-ssh -i key.pem -N -R 8101:127.0.0.1:8101 -R 8102:127.0.0.1:8102 USER@VM_IP
+ssh -i key.pem -N -o ServerAliveInterval=15 -o ExitOnForwardFailure=yes -R 8101:127.0.0.1:8101 -R 8102:127.0.0.1:8102 USER@VM_IP
 ```
 
-Keep it open.
+Keep it open. It must stay up for the whole key ceremony and first build; after that the benchmark does not use it.
+
+If the connection is flaky (home Wi-Fi can reset SSH sessions every few minutes), the ceremony fails with "All connection attempts failed" at holder 3. Then stop every MuleSieve program on the laptop (a leftover copy of holder 1 or 2 keeps its port with an old key share) and redo it from step 1: a new config copied to the VM, holder 3 restarted with an empty `./state`, the tunnel, then step 4. This is what worked on 17 Dec 2026.
 
 ## 4. Start the rest on the laptop and measure
 
