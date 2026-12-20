@@ -6,7 +6,7 @@
 
 Team **Hash Me If You Can**: Param Tanna and Heet Panchal, IIT Gandhinagar. Built for the GIFT FutureLab Grand Challenge 2026-27.
 It grows out of our earlier work on learned Bloom filters: [ParamTanna/Learned_Bloom_Filters](https://github.com/ParamTanna/Learned_Bloom_Filters).
-The full design note is in [DESIGN.md](DESIGN.md), and every design choice, with the alternatives and sources, is in [DECISIONS.md](DECISIONS.md).
+The full design note is in [DESIGN.md](DESIGN.md), and every design choice, with the alternatives and sources, is in [DECISIONS.md](DECISIONS.md). What each party can see, the privacy properties with proof sketches, and what breaks when, are in [SECURITY.md](SECURITY.md).
 
 **December 2026: MuleSieve now runs as a working system.** Three key-holder services, a list builder and two bank screening services talk to each other over HTTP, with a payment app and an operations dashboard on top. The services run end to end with a synthetic list of 1 lakh accounts, and a list the size of the real one (32.08 lakh accounts, 99.4 lakh identifiers) has been built, signed, loaded and corrected with the same code. See [section 5](#5-the-working-system).
 
@@ -16,7 +16,8 @@ The full design note is in [DESIGN.md](DESIGN.md), and every design choice, with
 
 ```
 pip install -r requirements.txt
-python -m pytest tests          # 31 tests, 2 to 4 minutes; includes an end-to-end run of all six services
+python -m pytest tests          # 55 tests, 2 to 4 minutes; includes an end-to-end run of all six services
+python -m bench.verify_claims   # checks this README's numbers against results/ (about a second)
 python -m demo.run_local        # then open http://127.0.0.1:8201/ (payment app) and http://127.0.0.1:8100/ (dashboard)
 ```
 
@@ -210,6 +211,29 @@ That is why one false positive in the wrong place matters so much, and why the e
 
 ![Payee concentration](figures/payee_concentration.png)
 
+### 4.7 How much do the assumptions matter? (`bench/sensitivity.py`)
+
+Four inputs have no public data behind them (section 7), so we varied each on its own, with the library's own sizing code. Closed form; `results/sensitivity.json`.
+
+| Assumption | Setting | List MB | Wrongful warnings a day | per real case | Wrongful holds a day | Busiest uncovered payee a day |
+|---|---|---:|---:|---:|---:|---:|
+| baseline | as in the README | 45.2 | 658 | 0.1 | 65.8 | 673 |
+| payee popularity (Zipf s) | s = 0.7 | 45.2 | 658 | 0.1 | 65.8 | 623 |
+| payee popularity (Zipf s) | s = 1.0 | 45.2 | 658 | 0.1 | 65.8 | 492 |
+| identifiers per flagged account | 2 | 30.2 | 658 | 0.1 | 65.8 | 673 |
+| identifiers per flagged account | 4 | 60.3 | 658 | 0.1 | 65.8 | 673 |
+| tier split Stop / Hold / Warn | 10% / 30% / 60% | 41.1 | 658 | 0.1 | 65.8 | 673 |
+| tier split Stop / Hold / Warn | 40% / 30% / 30% | 53.6 | 658 | 0.1 | 65.8 | 673 |
+| real fraud cases a day (filters still sized for 6,581) | x 0.5 | 45.2 | 658 | 0.2 | 65.8 | 673 |
+| real fraud cases a day (filters still sized for 6,581) | x 1.5 | 45.2 | 658 | 0.067 | 65.8 | 673 |
+| UPI payments a day (filters re-sized) | x 0.5 | 43.9 | 658 | 0.1 | 65.8 | 336 |
+| UPI payments a day (filters re-sized) | x 1.5 | 46.1 | 658 | 0.1 | 65.8 | 1,009 |
+| flagged accounts | x 2 (64 lakh) | 90.5 | 658 | 0.1 | 65.8 | 673 |
+
+- **Wrongful warnings do not depend on the assumptions**, because each tier's rate is set from fraud volume and payment volume. They stay at 658 a day, one per 10 real cases. If the real number of fraud cases is half what we sized for, that becomes one per 5; if it is 50% higher, one per 15.
+- **What moves is the list size**: 30 to 90 MB across these cases, still small enough for any bank to hold in memory.
+- **Payee popularity** changes how much traffic the busiest payee outside the exception list gets (about 500 to 1,000 payments a day). That is the worst case if one innocent payee is matched by chance, and the weekly key change clears it within a week (section 4.4).
+
 ## 5. The working system
 
 In December 2026 we turned the notebooks into a running system. Six programs talk to each other over HTTP, the way separate institutions would:
@@ -256,7 +280,7 @@ Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard
 
 **What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance. Next to each bank it shows the share of its lookups that were followed by a real payment: in one demo session it showed 91% for the payment app's bank (30 of 33; the rest were a stopped payment, a cancelled hold and a check with no payment) and 0% for the insider's 3,000 lookups. This was read off the dashboard and is not saved in `results/`; `tests/test_system.py` checks the refund itself.
 
-**Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, that a bank refuses a tampered or replayed older list, that a correction reaches each bank as a small change file checked against the signed list, that a paid lookup is refunded while only the payment switch may report payments, and that the Singapore firm screens correctly while holding no list. 31 tests pass.
+**Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, that a bank refuses a tampered or replayed older list, that a correction reaches each bank as a small change file checked against the signed list, that a paid lookup is refunded while only the payment switch may report payments, and that the Singapore firm screens correctly while holding no list. `tests/test_adversarial.py` adds 24 tests of a dishonest holder, bank or outsider (bad proofs and points, fake or replayed lists, forged refunds, stolen shares); [SECURITY.md](SECURITY.md) maps each threat to its test. 55 tests pass, on Windows and on Linux in GitHub Actions.
 
 ### 5.1 Measured
 
@@ -274,7 +298,7 @@ All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB, on mains power). Th
 | With modelled delay between regions (Azure published median round trips; not a measurement) | Bank A (holders 1, 5 and 22 ms away): median 11.2 ms, 99th percentile 13.9 ms. With its nearest holder down: median 31.6 ms. One holder answering 300 ms late: median 183 ms, because the third holder is asked after 150 ms. Singapore payment firm (holders 50 and 37 ms away, then its sponsor bank in India 56 ms away, D19): median 125 ms, 99th percentile 151 ms | `results/network_model.json` |
 | Measured once across regions: laptop in Surat on home Wi-Fi, key holder 3 on an Azure VM in Central India (Pune), 17 Dec 2026, 20,000-account list | With holder 2 offline, so every lookup needs the Pune holder: median 42.9 ms, 95th percentile 50.4 ms, 99th 155 ms (200 lookups). The plain round trip to the VM was 32.9 ms, so about 10 ms is everything else. Local baseline on the same laptop: 6.5 ms. This path includes a home Wi-Fi connection; a bank's data centre would sit much closer to the holders. One path, one time of day | `results/two_region_measured.json`, `results/ping_holder.json` |
 | Leak test, national-size list | 20,000 mobile numbers, of which 5,000 flagged. Hashed list: 5,000 found in 0.05 s. Token list alone: 0. Token list and one key share: 0. Two key shares: all 5,000 (plus 22 innocent numbers caught by the Bloom filters' expected false positives). Same pattern on the demo list and the end-to-end test's small list | `results/national_scale.json` |
-| Insider bulk lookups at a small bank | Cut off after 3,000 lookups (its burst); at its allowance, testing every mobile number would take about 2,315 days | same |
+| Insider bulk lookups at a small bank | Cut off by the holder after 3,000 lookups (its burst). Each holder meters on its own, so spreading lookups over all three pairs of holders gives at most 1.5 times that: 4,500 up front, then about 1,543 days to test every mobile number at the allowance (SECURITY.md) | same |
 
 **A measurement error we found and fixed.** On Windows, asyncio timers tick every 15.6 ms unless a process asks for finer timing, so a modelled 1 ms delay really slept 15.6 ms and a 22 ms delay 31.5 ms. Our earlier network figures happened to be taken while another program had raised the timer. The services now ask Windows for 1 ms timers at start-up (`mulesieve/config.py::precise_timers`), which also makes the 150 ms hedge fire on time.
 
@@ -297,7 +321,9 @@ Each of these, with the alternatives we considered and the sources, is in [DECIS
 05_pooling_amlworld.ipynb    Colab; add a Kaggle API token as the Colab secret KAGGLE_API_TOKEN
 running system               python -m demo.run_local, then python -m bench.bench_system,
                              python -m bench.bench_scale and python -m bench.bench_national
-tests                        python -m pytest tests   (31 tests, 2 to 4 minutes)
+tests                        python -m pytest tests   (55 tests, 2 to 4 minutes)
+check the numbers            python -m bench.verify_claims   (re-derives the headline numbers, checks the README against results/; about a second, runs in CI)
+sensitivity                  python -m bench.sensitivity     (section 4.7)
 ```
 
 - Colab already has numpy, pandas and matplotlib. Notebooks 02 and 05 install their one extra package (`rbcl`, `kagglehub`) in the first cell. Every notebook writes numbers to `results/` and charts to `figures/`, and notebooks 04 and 05 download them as a zip at the end.
@@ -314,13 +340,14 @@ MuleSieve/
 ├── DESIGN.md                   design note, threat model, open questions
 ├── DECISIONS.md                every design choice of the running system, with sources
 ├── LICENSE                     MIT
+├── SECURITY.md                 who sees what, the privacy properties with proof sketches, what breaks, threat-to-test map
 ├── mulesieve/                  library: OPRF with proofs, DKG, filters, signed lists, tiers, metering
 ├── services/                   key holder, list builder, bank
 ├── web/                        payment app, operations dashboard
 ├── demo/                       one-command launcher, leak test, demo video recorder
 ├── demo_video/                 screen recording; finale/ has the finale video and the trace it was animated from
 ├── tests/                      unit tests and the end-to-end test of all services
-├── bench/                      latency, load and national-scale measurements
+├── bench/                      latency, load and national-scale measurements; verify_claims.py, sensitivity.py
 ├── results/                    JSON and CSV outputs of every run
 └── figures/                    charts used here and in our submission
 ```

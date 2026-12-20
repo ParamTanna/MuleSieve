@@ -188,7 +188,7 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 
 **Chosen.** A token bucket at each holder, per institution, and a second one at each bank, per customer.
 
-- *Holder to bank.* Each institution gets an allowance sized to its traffic. An insider who wants to test every mobile number in bulk runs into it. Measured in the demo: the small co-operative bank's insider was refused after its allowance of 3,000, and at 20 lookups a second, testing 4 x 10^9 numbers would take about 6.3 years.
+- *Holder to bank.* Each institution gets an allowance sized to its traffic. An insider who wants to test every mobile number in bulk runs into it. Measured in the demo: the small co-operative bank's insider was refused by the holder after its burst of 3,000, and at 20 lookups a second, testing 4 x 10^9 numbers would take about 6.3 years. Each holder meters on its own, so an insider who spreads lookups over all three pairs of holders gets at most 1.5 times the allowance: 4,500 up front, then about 4.2 years (1,543 days). See SECURITY.md.
 - *Bank to customer.* 100 lookups, refilled at 2 a minute, as Brazil's Pix directory does for payee lookups by end users.
 
 **What it does not stop.** A large bank's allowance must cover its real traffic, so an insider there could test many more numbers. Two things limit this: every lookup is counted per institution at three separate holders, and a bank's lookups should be close to its new-payee payments. A gap between the two is an audit signal. Metering slows bulk testing and makes it visible; it does not make it impossible.
@@ -203,7 +203,7 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 
 ## D14. We test our own privacy claim
 
-**Chosen.** `demo/leak_test.py` plays an insider who copies a bank's list and tries 20,000 mobile numbers, 1,000 of which are flagged:
+**Chosen.** `demo/leak_test.py` plays an insider who copies a bank's list and tries 20,000 mobile numbers, 5,000 of which are flagged:
 
 | What the insider has | What they should find |
 |---|---|
@@ -263,8 +263,8 @@ This makes the audit signal in D12 concrete and cheap: three numbers per bank pe
 
 **What it costs.** One extra round trip from the firm to India per new payee. Modelled with Azure's published round trips (Singapore to the holders 50 and 37 ms, to the sponsor bank in Central India 56 ms), the firm's whole check had a median of 125 ms (`results/network_model.json`), far inside NPCI's 10 s limit for the payee lookup. The firm's cache (D15) still saves the oblivious step for repeat payees, but not the sponsor call, because the firm keeps no list.
 
-**What the sponsor bank learns.** The payee's token for this key period and the answer, with the partner's name. It does not learn the payee's identifier. A sponsor bank could try to link tokens across payments within a week; it learns no more than it would from screening its own customers' payments.
+**What the sponsor bank learns.** The payee's token for this key period and the answer, with the partner's name. It does not learn the payee's identifier, though it can confirm a guess by screening that identifier itself (one metered lookup). A sponsor bank could try to link tokens across payments within a week; it learns no more than it would from screening its own customers' payments.
 
-**Considered.** *Ship the list to Singapore anyway.* Rejected for the reason above. *Let the holders answer the tier.* Rejected: then the holders would learn which payees are flagged, which D1 exists to prevent. *Private information retrieval from India.* Would hide the token from the sponsor too, at tens of kilobytes per lookup and a server scan per payment; not worth it for a token that is already unlinkable to the payee without two holders' keys.
+**Considered.** *Ship the list to Singapore anyway.* Rejected for the reason above. *Let the holders answer the tier.* Rejected: then the holders would learn which payees are flagged, which D1 exists to prevent. *Private information retrieval from India.* Would hide the token from the sponsor too, at tens of kilobytes per lookup and a server scan per payment; not worth it here. The token cannot be turned back into the payee without two holders' keys, but the sponsor bank is itself allowed to screen, so it can confirm a guess about the firm's payee with one metered lookup of its own.
 
 **Measured.** `tests/test_system.py::test_cross_border_firm_holds_no_list`: the firm holds no list, has downloaded nothing, and screens every demo payee correctly; the sponsor bank counts its answers; an unknown partner key is refused.
