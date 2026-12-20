@@ -37,7 +37,7 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
    Banks get tokens only.
 2. **Split key.** `F` is the oblivious PRF of RFC 9497 (ristretto255, SHA-512). The key is Shamir-shared between three holders, for example RBIH, NPCI and I4C. Any two can evaluate it, one cannot, and the key is never reassembled. The bank blinds the identifier, two holders evaluate, and the bank combines and unblinds. The holders see a random-looking point. (`02_threshold_oprf.ipynb`)
 3. **Where the check runs.** In UPI, the payer's side sees the payee's UPI ID, UPI number, name and IFSC when it resolves the payee (Validate Address), but not the account number. So the check runs in parallel with that step and uses the UPI ID and UPI number. Account+IFSC is checked for IMPS and NEFT. The list builder expands each flagged account into all of its identifiers.
-4. **Storage, sized by fraud volume, not memory.** Our application sized the tiers by memory, at the usual Bloom filter rates. Modelling UPI traffic showed that at 0.1% the warning tier would raise about 1.1 lakh wrongful warnings a day, 17 for every real fraud complaint. A warning that is wrong that often gets ignored. So each tier's false-positive rate is now set from fraud volume:
+4. **Storage, sized by fraud volume, not memory.** Our application sized the tiers by memory, at the usual Bloom filter rates. Modelling UPI traffic showed that at 0.1% the warning tier would raise about 7.5 lakh wrongful warnings a day, 114 for every real fraud complaint. A warning that is wrong that often gets ignored. So each tier's false-positive rate is now set from fraud volume:
 
    `f_tier = (false alarms accepted per real case) x (real cases per day) / (lookups per day)`
 
