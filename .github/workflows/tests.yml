@@ -2,14 +2,13 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   unit:
-    # The unit tests: RFC 9497 test vectors, Bloom filter rates, corrections, metering.
-    # The end-to-end test (tests/test_system.py) starts all six services and takes a few
-    # minutes; it runs locally with: python -m pytest tests
+    # RFC 9497 test vectors, Bloom filter rates, corrections, metering, adversarial cases.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -18,4 +17,20 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python -m pytest -q tests/test_oprf.py tests/test_filters.py tests/test_correction.py tests/test_metering.py
+      - run: python -m pytest -q --ignore=tests/test_system.py tests
+
+  system:
+    # End to end: starts all six services as separate processes (3 key holders, list
+    # builder, Indian bank, Singapore payment firm) on Linux, builds a signed list
+    # through the holders and checks every demo payee, corrections, holders down,
+    # a key change, tampered and replayed lists, refunds and the cross-border path.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests/test_system.py
