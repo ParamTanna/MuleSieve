@@ -18,6 +18,8 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -m pytest -q --ignore=tests/test_system.py tests
+      - name: Check the README's numbers against results/
+        run: python -m bench.verify_claims
 
   system:
     # End to end: starts all six services as separate processes (3 key holders, list

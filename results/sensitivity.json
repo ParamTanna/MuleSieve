@@ -1,0 +1,125 @@
+{
+ "base": {
+  "payments": 821612903.2258065,
+  "complaints": 6580.821917808219,
+  "accounts": 3208000,
+  "ids": 3,
+  "split": [
+   0.2,
+   0.3,
+   0.5
+  ],
+  "zipf": 0.85,
+  "payees": 10000000
+ },
+ "rows": [
+  {
+   "group": "baseline",
+   "setting": "as in the README",
+   "list_mb": 45.2,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  },
+  {
+   "group": "payee popularity (Zipf s)",
+   "setting": "s = 0.7",
+   "list_mb": 45.2,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 623
+  },
+  {
+   "group": "payee popularity (Zipf s)",
+   "setting": "s = 1.0",
+   "list_mb": 45.2,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 492
+  },
+  {
+   "group": "identifiers per flagged account",
+   "setting": "2",
+   "list_mb": 30.2,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  },
+  {
+   "group": "identifiers per flagged account",
+   "setting": "4",
+   "list_mb": 60.3,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  },
+  {
+   "group": "tier split Stop / Hold / Warn",
+   "setting": "10% / 30% / 60%",
+   "list_mb": 41.1,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  },
+  {
+   "group": "tier split Stop / Hold / Warn",
+   "setting": "40% / 30% / 30%",
+   "list_mb": 53.6,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  },
+  {
+   "group": "real fraud cases a day (filters still sized for 6,581)",
+   "setting": "x 0.5",
+   "list_mb": 45.2,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.2,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  },
+  {
+   "group": "real fraud cases a day (filters still sized for 6,581)",
+   "setting": "x 1.5",
+   "list_mb": 45.2,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.067,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  },
+  {
+   "group": "UPI payments a day (filters re-sized)",
+   "setting": "x 0.5",
+   "list_mb": 43.9,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 336
+  },
+  {
+   "group": "UPI payments a day (filters re-sized)",
+   "setting": "x 1.5",
+   "list_mb": 46.1,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 1009
+  },
+  {
+   "group": "flagged accounts",
+   "setting": "x 2 (64 lakh)",
+   "list_mb": 90.5,
+   "wrongful_warnings_per_day": 658,
+   "wrongful_holds_per_day": 65.8,
+   "wrongful_warnings_per_real_case": 0.1,
+   "busiest_payee_not_on_exception_list_per_day": 673
+  }
+ ]
+}
