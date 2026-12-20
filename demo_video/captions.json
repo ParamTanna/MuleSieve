@@ -1,0 +1,72 @@
+[
+  {
+    "line": 1,
+    "at_s": 0.01,
+    "text": "A customer is about to pay a stranger promising high returns."
+  },
+  {
+    "line": 2,
+    "at_s": 4.16,
+    "text": "Stopped in milliseconds. The payee is on the national mule list."
+  },
+  {
+    "line": 3,
+    "at_s": 8.13,
+    "text": "Two of three key holders answered, each with a proof."
+  },
+  {
+    "line": 4,
+    "at_s": 11.89,
+    "text": "Each coloured strip is a 32-byte number: all the key holders ever see."
+  },
+  {
+    "line": 5,
+    "at_s": 16.44,
+    "text": "They never learn the payee, or the result."
+  },
+  {
+    "line": 6,
+    "at_s": 19.41,
+    "text": "This payee is only suspected, by its own bank."
+  },
+  {
+    "line": 7,
+    "at_s": 22.83,
+    "text": "So the payment waits an hour, and the customer can cancel."
+  },
+  {
+    "line": 8,
+    "at_s": 27.04,
+    "text": "Every bank holds only tokens. Zero readable identifiers."
+  },
+  {
+    "line": 9,
+    "at_s": 30.85,
+    "text": "A shopkeeper was wrongly flagged. One click clears him everywhere."
+  },
+  {
+    "line": 10,
+    "at_s": 34.27,
+    "text": "Every bank switched in under a second."
+  },
+  {
+    "line": 11,
+    "at_s": 37.67,
+    "text": "He can be paid again."
+  },
+  {
+    "line": 12,
+    "at_s": 40.87,
+    "text": "An insider steals a bank's list and tests 20,000 numbers."
+  },
+  {
+    "line": 13,
+    "at_s": 44.31,
+    "text": "A hashed list leaks every flagged number. MuleSieve's list leaks none."
+  },
+  {
+    "line": 14,
+    "at_s": 48.32,
+    "text": "Only two stolen key shares could change that, so the holders are separate institutions."
+  }
+]
