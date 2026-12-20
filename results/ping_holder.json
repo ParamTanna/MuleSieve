@@ -1,5 +1,5 @@
 {
-  "url": "http://20.40.54.246:8103/health",
+  "url": "http://<holder 3 VM, Azure Central India>:8103/health",
   "n": 100,
   "median_ms": 32.9,
   "p95_ms": 37.8,

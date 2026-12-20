@@ -1,5 +1,7 @@
 # MuleSieve
 
+[![tests](https://github.com/ParamTanna/MuleSieve/actions/workflows/tests.yml/badge.svg)](https://github.com/ParamTanna/MuleSieve/actions/workflows/tests.yml) MIT licence
+
 **Checking a payee against India's flagged mule accounts at the moment of payment, without handing the list to every bank and without any central party seeing who is being paid.**
 
 Team **Hash Me If You Can**: Param Tanna and Heet Panchal, IIT Gandhinagar. Built for the GIFT FutureLab Grand Challenge 2026-27.
@@ -7,6 +9,18 @@ It grows out of our earlier work on learned Bloom filters: [ParamTanna/Learned_B
 The full design note is in [DESIGN.md](DESIGN.md), and every design choice, with the alternatives and sources, is in [DECISIONS.md](DECISIONS.md).
 
 **December 2026: MuleSieve now runs as a working system.** Three key-holder services, a list builder and two bank screening services talk to each other over HTTP, with a payment app and an operations dashboard on top. The services run end to end with a synthetic list of 1 lakh accounts, and a list the size of the real one (32.08 lakh accounts, 99.4 lakh identifiers) has been built, signed, loaded and corrected with the same code. See [section 5](#5-the-working-system).
+
+**Watch:** [the finale demo](demo_video/finale/MuleSieve_finale_demo.mp4) (1 minute, an animation of one real run, every number read from the system's trace: [how](demo_video/finale/README.md)) and [a screen recording of the live system](demo_video/MuleSieve_demo.mp4).
+
+**Run it** (Python 3.13):
+
+```
+pip install -r requirements.txt
+python -m pytest tests          # 31 tests, 2 to 4 minutes; includes an end-to-end run of all six services
+python -m demo.run_local        # then open http://127.0.0.1:8201/ (payment app) and http://127.0.0.1:8100/ (dashboard)
+```
+
+**Measured vs modelled.** Every number below names the notebook or results file it comes from. Network delay between data centres is modelled from published figures, except one real cross-region measurement; wrongful-warning counts are modelled from public UPI volumes; all data is synthetic. Section 7 lists the assumptions and limits.
 
 ---
 
@@ -112,7 +126,7 @@ All numbers come from the notebooks in this repository. The JSON and CSV files a
 | Key-holder load if every UPI payment needed a lookup, at peak (24,000 a second; repeat payees are cached, so the real load is lower) | **About 2.8 CPU cores per holder** (26 CPU-hours a day) |
 | Key change: re-tokenise 96 lakh identifiers | About 19 CPU-minutes per holder |
 
-Measured on the laptop above with `rbcl` (libsodium). The network round trip to the holders is not included yet.
+Measured on the laptop above with `rbcl` (libsodium). This is compute only; the whole lookup through the running services, network included, is in section 5.1 (median 4.8 ms on one machine).
 
 ### 4.2 Wrongful warnings vs memory (`04_false_alarms.ipynb`)
 
@@ -142,17 +156,19 @@ At the rates usually chosen for Bloom filters, wrongful warnings would swamp rea
 
 Storing every tier as exact tokens would take 77 MB.
 
+The running system stores each tier as one filter per source and splits the tier's rate between them, so the tier as a whole keeps its target rate (D9a). That costs about 1.4 more bits per identifier: the full national list built with the services' code (99.4 lakh identifiers) is **50.2 MB** (`results/national_offline.json`). We quote about 50 MB elsewhere.
+
 ### 4.4 Exception list and weekly key change (`04_false_alarms.ipynb`)
 
 Run at 0.1% so the effect is easy to see: 13 weeks of traffic, the same keys for all three set-ups, repeated with 3 sets of keys.
 
 | Set-up | Wrongful warnings a day | Busiest wrongly flagged payee, per day | Innocent payees ever flagged | Longest time flagged | Cleared within a week |
 |---|---:|---:|---:|---:|---:|
-| A. Fixed key | 47,51,597 | 1,19,59,300 | 10,073 | 91 days | 0% |
+| A. Fixed key | 47,51,597 (see note) | 1,19,59,300 | 10,073 | 91 days | 0% |
 | B. Fixed key + exception list (~106 entries) | 4,48,362 | 672 | 9,967 | 91 days | 0% |
 | C. Weekly key change + exception list | 4,47,046 | 672 | 1,28,013 | 21 days | 99.9% |
 
-In one run of A, the single busiest payee happened to collide, which is where the 1.2 crore comes from. The exception list prevents exactly that. The weekly key change does not reduce the total; it spreads it thin. A wrongly matched payee is cleared within about a week instead of staying flagged for good.
+Note: this is higher than the 7.5 lakh a day at 0.1% in section 4.2, because in one of the 3 runs of A the single busiest payee happened to collide, which is also where the 1.2 crore comes from. The exception list prevents exactly that. The weekly key change does not reduce the total; it spreads it thin. A wrongly matched payee is cleared within about a week instead of staying flagged for good.
 
 ### 4.5 Does pooling help? (`05_pooling_amlworld.ipynb`)
 
@@ -167,7 +183,7 @@ We used IBM's AMLworld synthetic transactions (HI-Small, 5,177 laundering paymen
 
 ![Pooled vs own-bank list](figures/pooling_amlworld.png)
 
-Pooling flags several times more payments. Slow reporting loses most of that gain, so speed matters as much as sharing. This is synthetic laundering data, not Indian fraud data: it shows the mechanism, not an Indian estimate.
+Pooling flags several times more payments. Slow reporting loses most of that gain, so speed matters as much as sharing. This is synthetic laundering data, not Indian fraud data: it shows the mechanism, not an Indian estimate. File: `results/pooling_amlworld.csv`. The notebook is saved without outputs because it downloads the AMLworld files with a Kaggle token; it runs on Colab (section 6), and the Medium-file runs below were done by Heet Panchal.
 
 **On the larger files.** The same notebook (set `SIZE`) on the two Medium files, about 3.2 crore transactions each. HI has a higher share of laundering, LI a lower one. A re-run of HI-Small reproduced the table above exactly.
 
@@ -198,7 +214,7 @@ That is why one false positive in the wrong place matters so much, and why the e
 
 In December 2026 we turned the notebooks into a running system. Six programs talk to each other over HTTP, the way separate institutions would:
 
-**Watch it run:** [demo_video/MuleSieve_demo.mp4](demo_video/MuleSieve_demo.mp4) (49 seconds, recorded from the live system): a payment stopped with its reason, a 60-minute hold, a wrongly flagged shop removed from every bank in about a second, and the leak test.
+**Watch it run:** [demo_video/MuleSieve_demo.mp4](demo_video/MuleSieve_demo.mp4) (about 1 minute, a screen recording of the live system): a payment stopped with its reason, a 60-minute hold, a wrongly flagged shop removed from every bank in about a second, and the leak test.
 
 The six programs:
 
@@ -238,7 +254,7 @@ Then open the payment app at http://127.0.0.1:8201/ and the operations dashboard
 
 **What the payment app shows.** A customer enters a payee. The bank blinds the identifier, two key holders answer with proofs, the bank builds the token and checks its signed list. The screen shows the decision (stop, 60-minute cooling-off, warning or clear) with the reason and who flagged the payee, and next to it what each party saw: the holders see only random-looking points.
 
-**What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance. Next to each bank it shows the share of its lookups that were followed by a real payment: 91% for the payment app's bank in our run (30 of 33; the rest were a stopped payment, a cancelled hold and a check with no payment), 0% for the insider's 3,000 lookups.
+**What the dashboard shows.** The holders and their lookup counts, the banks and their list versions, a button to remove a wrongly flagged payee from every bank, a button to change the key, a leak test, and a bulk-lookup attempt by an insider at a small bank that runs into its allowance. Next to each bank it shows the share of its lookups that were followed by a real payment: in one demo session it showed 91% for the payment app's bank (30 of 33; the rest were a stopped payment, a cancelled hold and a check with no payment) and 0% for the insider's 3,000 lookups. This was read off the dashboard and is not saved in `results/`; `tests/test_system.py` checks the refund itself.
 
 **Tests** (`python -m pytest tests`): the RFC 9497 test vectors, Bloom filter rates against 8 million random lookups, corrections against a full rebuild, and an end-to-end test that starts every service and checks each demo payee, that holders never see the payee or the token, corrections, one and two holders down, a key change, that a bank refuses a tampered or replayed older list, that a correction reaches each bank as a small change file checked against the signed list, that a paid lookup is refunded while only the payment switch may report payments, and that the Singapore firm screens correctly while holding no list. 30 tests pass.
 
@@ -248,7 +264,7 @@ All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB, on mains power). Th
 
 | What | Result | File |
 |---|---|---|
-| First key ceremony and full build through the running services (this is what a weekly key change costs) | Key ceremony 1.0 s. Turning 99,44,814 identifiers into tokens through the holders, every proof checked: 1 hour 40 minutes (about 2,400 a second at full CPU speed; the laptop ran throttled for the first 40 minutes). Building and signing the list: 49 s. Every bank switched 0.8 s after it was published, and the old key shares were deleted 0.05 s later | `results/national_scale.json` |
+| First key ceremony and full build through the running services (this is what a weekly key change costs) | Key ceremony 1.0 s. Turning 99,44,814 identifiers into tokens through the holders, every proof checked: 1 hour 40 minutes (about 1,650 a second on average; the laptop ran throttled for the first 40 minutes, so the full-speed rate is higher). Building and signing the list: 49 s. Every bank switched 0.8 s after it was published, and the old key shares were deleted 0.05 s later | `results/national_scale.json` |
 | Signed list per bank | 46.3 MB in this run. The filters are now sized for every UPI payment (D9c), which makes the list 50.2 MB (full-size build with the same code) | same, `results/national_offline.json` |
 | Screening a new payee, end to end, both proofs verified | median 4.8 ms, 99th percentile 6.9 ms (bank's own work: 0.12 ms blinding, 0.23 ms finishing the token, 0.20 ms list lookup) | `results/system_benchmark.json` |
 | The same with key holder 2 offline | median 5.7 ms | same |
@@ -281,7 +297,7 @@ Each of these, with the alternatives we considered and the sources, is in [DECIS
 05_pooling_amlworld.ipynb    Colab; add a Kaggle API token as the Colab secret KAGGLE_API_TOKEN
 running system               python -m demo.run_local, then python -m bench.bench_system,
                              python -m bench.bench_scale and python -m bench.bench_national
-tests                        python -m pytest tests   (about 2 minutes)
+tests                        python -m pytest tests   (31 tests, 2 to 4 minutes)
 ```
 
 - Colab already has numpy, pandas and matplotlib. Notebooks 02 and 05 install their one extra package (`rbcl`, `kagglehub`) in the first cell. Every notebook writes numbers to `results/` and charts to `figures/`, and notebooks 04 and 05 download them as a zip at the end.
@@ -297,10 +313,12 @@ MuleSieve/
 ├── 05_pooling_amlworld.ipynb   pooled vs own-bank lists on AMLworld
 ├── DESIGN.md                   design note, threat model, open questions
 ├── DECISIONS.md                every design choice of the running system, with sources
+├── LICENSE                     MIT
 ├── mulesieve/                  library: OPRF with proofs, DKG, filters, signed lists, tiers, metering
 ├── services/                   key holder, list builder, bank
 ├── web/                        payment app, operations dashboard
 ├── demo/                       one-command launcher, leak test, demo video recorder
+├── demo_video/                 screen recording; finale/ has the finale video and the trace it was animated from
 ├── tests/                      unit tests and the end-to-end test of all services
 ├── bench/                      latency, load and national-scale measurements
 ├── results/                    JSON and CSV outputs of every run
@@ -319,9 +337,11 @@ MuleSieve/
 - the lookup number inside the UPI payment message, so that NPCI's switch can report paid lookups (D18; in the demo the bank sends that message on the switch's behalf);
 - the legal set-up for who holds the key shares. Our reading of the law, with sources, is in `DESIGN.md`.
 
+**If the key holders cannot be reached.** If fewer than two holders answer within 1.5 s, the result is `UNSCREENED` and the payment goes ahead; the bank logs it (D6). We chose to fail open so that an outage at the holders never stops UPI payments. This is a setting.
+
 **What it does not stop.** A bank, or a fraudster, can still learn whether one account is flagged by trying to pay it. MuleSieve stops bulk copying of the list, not single checks, which is why lookups have to be counted and capped per bank. Brazil's Pix directory does the same with a token bucket.
 
-**What it does not fix.** If the registry itself is wrong, the flag is wrong. MuleSieve delivers the list; it does not judge it. The key change at least means a correction reaches every bank at once.
+**What it does not fix.** If the registry itself is wrong, the flag is wrong. MuleSieve delivers the list; it does not judge it. That is why only confirmed flags stop a payment, and why a correction reaches every bank in seconds (D10a).
 
 ## 8. What is borrowed and what is ours
 
@@ -329,16 +349,16 @@ MuleSieve/
 - the OPRF (RFC 9497) and its threshold form (Jarecki et al. 2017);
 - OPRF plus a local filter (Kales et al. 2019);
 - the rule for spreading false-positive rate across filters (Dayan et al. 2017; Vaidya et al. 2021; Mersy et al. 2024);
-- exception lists (Chazelle et al. 2004).
+- keeping the exceptions to a filter in a small exact table, as in the Bloomier filter (Chazelle et al. 2004).
 
 The closest work is Scarlet Pets (Asif et al. 2024, first in the US track of the US-UK PETs Prize, financial crime). There, banks share one PRF key and put keyed flagged accounts into Bloom filters that the payment network uses as model inputs.
 
-**Ours:**
-- no bank and no single agency can read the list;
-- the check runs on the payer's side at UPI's payee-lookup step, and is measured against NPCI's time limits;
-- tier false-positive rates are set from fraud volume and RBI's warning rule, not from memory;
-- the exception list and weekly key change act as guarantees for innocent payees;
-- a wrong flag is removed by changing the key.
+**What we add.** Each piece above is published work. What we add is putting them together for India's payment system and measuring the result:
+- a threshold OPRF (Jarecki et al.) applied to mule lists, so that no bank and no single agency can read the list, built as six separate services with proof checks, signed lists, metering and refunds;
+- the check placed on the payer's side at UPI's payee-lookup step, and measured against NPCI's time limits at national size;
+- the measurement that the usual 0.1% false-positive setting gives 114 wrongful warnings per real fraud at UPI's volume, and tier rates set from fraud volume and RBI's warning rule instead;
+- the exception list and weekly key change used as safeguards for innocent payees (they reduce harm; they do not guarantee anything);
+- corrections that reach every bank in seconds as a small change file checked against the signed list, with the weekly key change retiring any old copy.
 
 ## 9. References
 

@@ -158,13 +158,13 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 
 **Caveats said plainly.**
 - After a correction, an old copy of the list kept by someone still contains the removed token until the next key change. The weekly key change bounds that.
-- Each correction used to ship the whole signed list to every bank (about 41 MB at national scale). D10a replaces that with a small change file.
+- Each correction used to ship the whole signed list to every bank (about 46 to 50 MB at national scale). D10a replaces that with a small change file.
 
 ### D10a. A correction travels as a change file, and the bank checks the result against the signed list
 
 **Chosen.** When the list builder publishes a correction (same key period, version + 1), it also writes a change file: the confirmed tokens removed and added, the exception tokens removed and added, and for each Bloom filter only the 64-bit words that changed. A bank that holds the previous version fetches the change file (`GET /v1/delta/{epoch}/{from_version}`), applies it to a copy of its list, serialises the result and checks its SHA-256 against the signed manifest, exactly as it checks a full download (D11). Only then does it switch. If anything fails (no change file, a gap of more than one version, a hash mismatch) it downloads the full list as before.
 
-**Why.** A correction that clears one shopkeeper should not move 41 MB to every bank. The change file carries only what changed. The bank still ends up holding a list whose hash is the one the builder signed, so a change file needs no signature of its own: a tampered or wrong change file just produces a list that fails the hash check.
+**Why.** A correction that clears one shopkeeper should not move about 50 MB to every bank. The change file carries only what changed. The bank still ends up holding a list whose hash is the one the builder signed, so a change file needs no signature of its own: a tampered or wrong change file just produces a list that fails the hash check.
 
 **What it took.** The serialised list had to be byte-for-byte reproducible, or the bank's rebuilt list would never match the signed hash. Python's zip writer stamps the current time into each member; we now write fixed timestamps and sorted member names (`mulesieve/bundle.py::_npz_deterministic`).
 
@@ -241,7 +241,7 @@ The last row is the honest limit: two holders together can rebuild the key. That
 **Why.** D12 caps bulk testing, but a cap alone treats an honest bank and an insider the same: both spend tokens. The difference between them is that honest lookups end in payments. Bulk testing, by its nature, pays no one. With the refund:
 
 - an honest bank barely drains its bucket, so its cap can be set much tighter than its peak traffic;
-- an insider's lookups are charged in full, and the holders' counts show a "followed by a payment" share near zero for that bank. *Measured* in the demo: the payment app's bank had 30 of 33 lookups followed by a payment (91%; the 3 unpaid were a stopped payment, a cancelled hold and a check with no payment), while the insider's 3,000 lookups had 0%.
+- an insider's lookups are charged in full, and the holders' counts show a "followed by a payment" share near zero for that bank. *Seen* in one demo session, on the dashboard (not saved to `results/`): the payment app's bank had 30 of 33 lookups followed by a payment (91%; the 3 unpaid were a stopped payment, a cancelled hold and a check with no payment), while the insider's 3,000 lookups had 0%.
 
 This makes the audit signal in D12 concrete and cheap: three numbers per bank per day, already counted.
 

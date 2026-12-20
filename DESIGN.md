@@ -1,6 +1,6 @@
 # MuleSieve: design note
 
-*Param Tanna and Heet Panchal, IIT Gandhinagar. First written November 2026, updated 2 December 2026 after the first round of measurements, and 16 December 2026 after building the working system (see README section 5 and DECISIONS.md).*
+*Param Tanna and Heet Panchal, IIT Gandhinagar. First written November 2026, updated 2 December 2026 after the first round of measurements, 16 December 2026 after building the working system, and 21 December 2026 (see README section 5 and DECISIONS.md).*
 
 MuleSieve lets a bank check a payee against India's flagged mule accounts at the moment of payment, without the bank holding a readable copy of the list and without any central party seeing who is being paid.
 
@@ -41,7 +41,7 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 
    `f_tier = (false alarms accepted per real case) x (real cases per day) / (lookups per day)`
 
-   With 1 false warning per 10 real cases, 1 false cooling-off per 100, and exact 64-bit tokens for confirmed flags, the whole list (96 lakh identifiers) needs about 41 MB per bank. (`04_false_alarms.ipynb`)
+   With 1 false warning per 10 real cases, 1 false cooling-off per 100, and exact 64-bit tokens for confirmed flags, the whole list needs about 50 MB per bank: 45.2 MB in the notebook's sizing for 96 lakh identifiers, and 50.2 MB as the running system builds it for 99.4 lakh, with one filter per source (`04_false_alarms.ipynb`, `results/national_offline.json`, DECISIONS D9a).
 5. **Exception list.** Lookups are very skewed, and a false positive is the same payee every time. The list builder looks up the 1 lakh most-paid genuine payees through the OPRF and keeps the few that collide in a small exact "not flagged" list. This is the standard exception-list technique (Chazelle et al., SODA 2004).
 6. **Weekly key change.** A new key changes which innocent payees collide, so a wrongly matched payee is cleared within about a week instead of staying flagged. A wrongly flagged account is removed at once by a signed correction under the same key (DECISIONS.md, D10), and the next key change makes old copies stop matching it. Re-tokenising 96 lakh identifiers costs about 19 CPU-minutes per key holder.
 7. **Actions.** Only confirmed flags stop a payment, and the customer sees the reason and a way to ask for review. PhonePe already declines payments to DoT's very-high-risk numbers, so this is existing practice. We follow the principles of RBI's final debit-hold directions (27 Nov 2026, effective 1 Jul 2027): no mechanical holds, notice with reasons, time limits. We also follow recent High Court rulings that a "mule" label alone does not justify freezing an account.
@@ -64,7 +64,9 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 | A scammer sends a small test payment to see if an account is flagged | Possible | Possible, and by design: a stop is meant to be visible to the payer. No list design can hide this |
 | A gang keeps opening new mule accounts in rented identities | Each bank learns about each account separately | Every bank learns at once, so each account is used for fewer frauds. MuleSieve shares flags; it does not find mules |
 
-## Results so far (1 to 2 December 2026)
+## Notebook results (1 to 2 December 2026)
+
+The running system's measurements (national-size build, end-to-end lookups, corrections, leak test) are in README section 5.1.
 
 | Measurement | Result | Where |
 |---|---|---|
@@ -73,7 +75,7 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 | Compute per lookup | 0.70 ms (bank 0.58, holder 0.12) | `02` |
 | Holder load if every UPI payment needed a lookup, at peak (24,000/s) | ~2.8 CPU cores per holder | `02` |
 | Wrongful warnings a day at 0.1% / 0.001% / exact tokens | 7,51,121 / 7,672 / 0 | `04` |
-| Memory per bank, recommended setting | ~45 MB (all exact: 77 MB) | `04` |
+| Memory per bank, recommended setting | ~45 MB in the notebook (all exact: 77 MB); 50.2 MB as built by the system | `04`, `results/national_offline.json` |
 | Exception list, busiest wrongly flagged payee | 1.2 crore wrongful warnings a day down to ~700 | `04` |
 | Weekly key change | 99.9% of wrongly matched payees cleared within a week | `04` |
 | Pooled vs own-bank list (AMLworld, 24 h reporting delay) | 17.5% vs 4.7% of laundering payments flagged (3.7x) | `05` |
@@ -89,7 +91,7 @@ Zipf payee popularity, 3 identifiers per account and the 20/30/50 tier split are
 
 ## Legal footing (our reading, not legal advice)
 
-Sources and full quotes are in the team's research notes; the short version:
+Our reading of the law, with the main sources named inline:
 
 - **The tokens are personal data.** The DPDP Act 2023 (Digital Personal Data Protection Act) defines personal data as data about an individual "identifiable by or in relation to such data" and has no pseudonymisation exemption. Two key holders together can re-derive a known number's token, so we do not claim the tokens are anonymous.
 - **Ground for processing without consent:** section 17(1)(c), processing "in the interest of prevention, detection, investigation or prosecution of any offence". It still leaves section 8(5) (reasonable security safeguards) and, from 13 May 2027, the Rule 7 breach reports (to the Board within 72 hours). Until then IT Act section 43A and the 2011 SPDI Rules (Sensitive Personal Data or Information) apply to the company key holders and banks, and CERT-In's (Indian Computer Emergency Response Team) 2022 directions require incidents to be reported within 6 hours.
@@ -106,16 +108,16 @@ Sources and full quotes are in the team's research notes; the short version:
 - the OPRF (RFC 9497) and its threshold form (Jarecki et al., ACNS 2017);
 - OPRF plus a local filter (Kales et al., USENIX Security 2019);
 - the rule for spreading false-positive rate across filters (Dayan et al. 2017; Vaidya et al. 2021; Mersy et al. 2024);
-- exception lists (Chazelle et al. 2004).
+- keeping the exceptions to a filter in a small exact table, as in the Bloomier filter (Chazelle et al. 2004).
 
 The closest work is Scarlet Pets (Asif et al., IEEE Transactions on Privacy 2024). There, banks share one PRF key and put keyed flagged accounts into Bloom filters that the payment network uses as model inputs.
 
-**Ours:**
-- no bank and no single agency can read the list;
-- the check runs on the payer's side at UPI's payee-lookup step and is measured against NPCI's limits;
-- tier false-positive rates are set from fraud volume and RBI's warning rule;
-- the exception list and weekly key change act as guarantees for innocent payees;
-- a wrong flag is removed by changing the key.
+**What we add.** Each piece above is published work. What we add is putting them together for India's payment system and measuring the result:
+- a threshold OPRF (Jarecki et al.) applied to mule lists, so that no bank and no single agency can read the list, built as six separate services with proof checks, signed lists, metering and refunds;
+- the check placed on the payer's side at UPI's payee-lookup step, and measured against NPCI's time limits at national size;
+- the measurement that the usual 0.1% false-positive setting gives 114 wrongful warnings per real fraud at UPI's volume, and tier rates set from fraud volume and RBI's warning rule instead;
+- the exception list and weekly key change used as safeguards for innocent payees (they reduce harm; they do not guarantee anything);
+- corrections that reach every bank in seconds as a small change file checked against the signed list, with the weekly key change retiring any old copy.
 
 ## Open questions
 
