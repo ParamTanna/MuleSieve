@@ -6,82 +6,99 @@
 <title>MuleSieve demo: payer's app</title>
 <style>
   :root {
-    --paper: #F6F7F9; --ink: #13213A; --ink-2: #44526B; --rule: #D6DBE4; --panel: #FFFFFF;
+    --paper: #F4F6F9; --ink: #13213A; --ink-2: #5A667C; --rule: #DDE2EA; --panel: #FFFFFF;
     --stop: #B42318; --stop-bg: #FDECEA; --cool: #B54708; --cool-bg: #FEF0E3;
-    --warn: #946200; --warn-bg: #FDF6DC; --clear: #067647; --clear-bg: #E7F6EE; --neutral-bg: #EEF1F6;
+    --warn: #8A5B00; --warn-bg: #FDF6DC; --clear: #067647; --clear-bg: #E7F6EE; --neutral-bg: #EDF0F5;
     --display: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
     --body: "Segoe UI", system-ui, -apple-system, sans-serif;
     --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--body); }
-  header.top { display: flex; align-items: baseline; gap: 18px; padding: 14px 28px; border-bottom: 1px solid var(--rule); background: var(--panel); flex-wrap: wrap; }
-  header.top h1 { font: 600 22px/1.1 var(--display); margin: 0; letter-spacing: .2px; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--body); }
+  header.top { display: flex; align-items: baseline; gap: 16px; padding: 16px 36px; }
+  header.top h1 { font: 600 20px/1 var(--display); margin: 0; }
   header.top .where { color: var(--ink-2); }
   header.top .epoch { margin-left: auto; font: 500 14px var(--display); color: var(--ink-2); }
-  header.top .epoch b { color: var(--ink); font-weight: 600; }
-  main { display: grid; grid-template-columns: 390px 1fr; gap: 32px; padding: 26px 28px 40px; max-width: 1360px; }
+  header.top .epoch b { color: var(--ink); }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 56px; padding: 12px 36px 40px; max-width: 1320px; }
   @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
 
   /* ---------- phone ---------- */
-  .phone { background: var(--panel); border: 1px solid var(--rule); border-radius: 28px; padding: 20px 20px 24px; min-height: 720px; box-shadow: 0 1px 0 var(--rule); }
-  .phone .bar { display: flex; justify-content: space-between; font: 500 13px var(--display); color: var(--ink-2); margin-bottom: 14px; }
-  .phone h2 { font: 600 26px/1.15 var(--display); margin: 4px 0 14px; }
-  label.field { display: block; font-size: 13px; color: var(--ink-2); margin: 12px 0 6px; }
-  input[type=text], input[type=number] { width: 100%; font: 17px var(--body); padding: 11px 12px; border: 1px solid #B9C1CE; border-radius: 10px; background: #fff; color: var(--ink); }
-  input:focus-visible, button:focus-visible, .chip:focus-visible { outline: 3px solid #5B8DEF; outline-offset: 2px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
-  .chip { border: 1px solid var(--rule); background: var(--paper); border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; color: var(--ink); }
-  .chip:hover { border-color: var(--ink-2); }
-  button.primary { width: 100%; margin-top: 14px; font: 600 17px var(--display); padding: 13px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; cursor: pointer; }
-  button.primary:disabled { background: #A9B1BF; cursor: not-allowed; }
-  button.secondary { width: 100%; margin-top: 8px; font: 500 15px var(--display); padding: 10px; border: 1px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); cursor: pointer; }
-  .payee { display: flex; align-items: center; gap: 12px; margin: 16px 0 10px; }
-  .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--neutral-bg); display: grid; place-items: center; font: 600 18px var(--display); }
-  .payee .name { font: 600 18px var(--display); }
+  .phone { background: var(--panel); border-radius: 32px; padding: 22px 22px 26px; min-height: 700px;
+           box-shadow: 0 1px 2px rgba(19,33,58,.06), 0 12px 32px rgba(19,33,58,.08); }
+  .phone .bar { display: flex; justify-content: space-between; font: 500 13px var(--display); color: var(--ink-2); margin-bottom: 18px; }
+  .phone h2 { font: 600 28px/1.1 var(--display); margin: 6px 0 18px; }
+  input[type=text], input[type=number] { width: 100%; font: 18px var(--body); padding: 13px 14px; border: 1px solid #C3CAD6; border-radius: 12px; background: #fff; color: var(--ink); }
+  input:focus-visible, button:focus-visible, .chip:focus-visible, summary:focus-visible { outline: 3px solid #5B8DEF; outline-offset: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+  .chip { border: 0; background: var(--neutral-bg); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .chip:hover { background: #E1E6EE; }
+  button.primary { width: 100%; margin-top: 16px; font: 600 17px var(--display); padding: 14px; border: 0; border-radius: 14px; background: var(--ink); color: #fff; cursor: pointer; }
+  button.primary:disabled { background: #B3BAC6; cursor: not-allowed; }
+  button.secondary { width: 100%; margin-top: 8px; font: 500 15px var(--display); padding: 11px; border: 1px solid #C3CAD6; border-radius: 14px; background: #fff; color: var(--ink); cursor: pointer; }
+  button.link { background: none; border: 0; padding: 6px 0 0; color: var(--ink-2); font-size: 13px; cursor: pointer; text-decoration: underline; }
+  .payee { display: flex; align-items: center; gap: 12px; margin: 14px 0 14px; }
+  .avatar { width: 46px; height: 46px; border-radius: 50%; background: var(--neutral-bg); display: grid; place-items: center; font: 600 19px var(--display); }
+  .payee .name { font: 600 19px var(--display); }
   .payee .sub { font-size: 13px; color: var(--ink-2); }
-  .verdict { border-radius: 14px; padding: 14px 14px 12px; margin: 10px 0; border-left: 6px solid; }
-  .verdict h3 { margin: 0 0 6px; font: 600 18px/1.2 var(--display); }
-  .verdict p { margin: 0 0 8px; font-size: 14px; }
-  .verdict .next { font-size: 13px; color: var(--ink-2); margin: 0; }
-  .v-STOP { background: var(--stop-bg); border-color: var(--stop); } .v-STOP h3 { color: var(--stop); }
-  .v-COOLING_OFF { background: var(--cool-bg); border-color: var(--cool); } .v-COOLING_OFF h3 { color: var(--cool); }
-  .v-WARN { background: var(--warn-bg); border-color: var(--warn); } .v-WARN h3 { color: var(--warn); }
-  .v-CLEAR { background: var(--clear-bg); border-color: var(--clear); } .v-CLEAR h3 { color: var(--clear); }
-  .v-UNSCREENED { background: var(--neutral-bg); border-color: var(--ink-2); }
-  .confirm { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin-top: 8px; }
-  .status { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--neutral-bg); font-size: 14px; }
-  .status b { font-family: var(--display); font-size: 16px; }
-  .countdown { font: 600 30px var(--display); letter-spacing: .5px; }
   .back { background: none; border: 0; color: var(--ink-2); cursor: pointer; padding: 0; font-size: 14px; }
-  .history { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 10px; font-size: 13px; color: var(--ink-2); }
+
+  .verdict { border-radius: 18px; padding: 18px 18px 14px; margin: 6px 0 4px; }
+  .verdict .head { font: 600 26px/1.1 var(--display); margin: 0 0 8px; }
+  .verdict .why { font-size: 16px; margin: 0; }
+  .verdict .who { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+  .verdict details { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+  .verdict summary { cursor: pointer; font-size: 13px; }
+  .verdict details p { margin: 8px 0 0; }
+  .v-STOP { background: var(--stop-bg); } .v-STOP .head { color: var(--stop); }
+  .v-COOLING_OFF { background: var(--cool-bg); } .v-COOLING_OFF .head { color: var(--cool); }
+  .v-WARN { background: var(--warn-bg); } .v-WARN .head { color: var(--warn); }
+  .v-CLEAR { background: var(--clear-bg); } .v-CLEAR .head { color: var(--clear); }
+  .v-UNSCREENED { background: var(--neutral-bg); }
+  .confirm { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin-top: 12px; }
+  .amt { margin-top: 14px; }
+  .amt label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+  .status { margin-top: 14px; padding: 16px; border-radius: 16px; background: var(--neutral-bg); text-align: center; }
+  .status .s-head { font: 600 18px var(--display); }
+  .status .s-sub { font-size: 14px; color: var(--ink-2); }
+  .countdown { font: 600 52px/1.1 var(--display); letter-spacing: 1px; margin: 6px 0 2px; font-variant-numeric: tabular-nums; color: var(--cool); }
+  .history { margin-top: 22px; font-size: 13px; color: var(--ink-2); }
   .history div { display: flex; justify-content: space-between; padding: 3px 0; }
 
   /* ---------- behind the scenes ---------- */
-  .scenes h2 { font: 600 24px/1.2 var(--display); margin: 0 0 4px; }
-  .scenes .lede { color: var(--ink-2); margin: 0 0 18px; max-width: 70ch; }
-  ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
-  ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 14px 0; border-top: 1px solid var(--rule); }
-  ol.steps > li::before { content: counter(s); font: 600 20px var(--display); color: var(--ink-2); }
-  .step-title { font: 600 17px var(--display); margin: 0 0 2px; }
-  .step-note { font-size: 13.5px; color: var(--ink-2); margin: 0 0 8px; max-width: 75ch; }
-  .row { display: grid; grid-template-columns: 210px 1fr auto; gap: 12px; align-items: center; margin: 5px 0; font-size: 14px; }
-  .row .who { font-weight: 600; }
-  .row .meta { font: 13px var(--mono); color: var(--ink-2); white-space: nowrap; }
-  .strip { display: grid; grid-template-columns: repeat(32, 1fr); height: 18px; border-radius: 3px; overflow: hidden; min-width: 200px; }
+  .scenes .label { font: 500 14px var(--display); color: var(--ink-2); margin: 8px 0 0; }
+  .total { font: 600 84px/1 var(--display); margin: 4px 0 30px; font-variant-numeric: tabular-nums; }
+  .total small { font: 500 22px var(--display); color: var(--ink-2); margin-left: 4px; }
+  .flow { display: grid; gap: 26px; }
+  .stage { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: center; }
+  .stage .k { font: 600 17px/1.2 var(--display); }
+  .stage .k span { display: block; font: 400 13px var(--body); color: var(--ink-2); margin-top: 2px; }
+  .holders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .holder { background: var(--panel); border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(19,33,58,.06); }
+  .holder .hn { display: flex; justify-content: space-between; font: 600 15px var(--display); margin-bottom: 8px; }
+  .holder .tick { color: var(--clear); } .holder .cross { color: var(--stop); }
+  .holder.idle { background: transparent; box-shadow: none; border: 1px dashed #C9D0DB; color: var(--ink-2); }
+  .strip { display: grid; grid-template-columns: repeat(32, 1fr); height: 22px; border-radius: 4px; overflow: hidden; }
+  .holder .strip { height: 16px; }
   .strip i { display: block; }
-  .strip.empty { background: repeating-linear-gradient(45deg, #EEF1F6, #EEF1F6 6px, #E2E6EE 6px, #E2E6EE 12px); }
-  .hex { font: 12px var(--mono); color: var(--ink-2); word-break: break-all; }
-  .ok { color: var(--clear); font-weight: 600; } .bad { color: var(--stop); font-weight: 600; }
-  table.learned { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 6px; }
-  table.learned th, table.learned td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-  table.learned th { font: 600 14px var(--display); color: var(--ink-2); }
-  .total { font: 600 30px var(--display); }
-  .total small { font: 400 14px var(--body); color: var(--ink-2); margin-left: 6px; }
-  .placeholder { color: var(--ink-2); padding: 24px 0; }
+  .strip.empty { background: repeating-linear-gradient(45deg, #EDF0F5, #EDF0F5 6px, #E2E6EE 6px, #E2E6EE 12px); }
+  .pill { display: inline-block; font: 600 20px var(--display); padding: 8px 18px; border-radius: 999px; }
+  .p-STOP { background: var(--stop-bg); color: var(--stop); } .p-COOLING_OFF { background: var(--cool-bg); color: var(--cool); }
+  .p-WARN { background: var(--warn-bg); color: var(--warn); } .p-CLEAR { background: var(--clear-bg); color: var(--clear); }
+  .p-UNSCREENED { background: var(--neutral-bg); }
+  .saw { margin-top: 34px; font: 500 19px/1.35 var(--display); }
+  .saw b { color: var(--clear); }
+  details.more { margin-top: 18px; font-size: 14px; color: var(--ink-2); }
+  details.more summary { cursor: pointer; }
+  table.learned { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 10px; color: var(--ink); }
+  table.learned td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  table.learned td:first-child { font-weight: 600; white-space: nowrap; }
+  .placeholder { color: var(--ink-2); padding: 120px 0; font: 500 20px var(--display); }
   @media (prefers-reduced-motion: no-preference) {
-    .flash { animation: flash .6s ease-out; }
-    @keyframes flash { from { background: #FFF6C9; } to { background: transparent; } }
+    .reveal > * { animation: rise .45s ease-out both; }
+    .reveal > *:nth-child(2) { animation-delay: .08s; } .reveal > *:nth-child(3) { animation-delay: .16s; }
+    .reveal > *:nth-child(4) { animation-delay: .24s; } .reveal > *:nth-child(5) { animation-delay: .32s; }
+    @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   }
 </style>
 </head>
@@ -98,9 +115,7 @@
   </section>
 
   <section class="scenes" aria-live="polite">
-    <h2>Behind the scenes</h2>
-    <p class="lede">What happened when you checked the payee, and who learned what. Each coloured strip is a 32-byte value drawn as 32 cells, so you can compare values by eye.</p>
-    <div id="trace"><p class="placeholder">Check a payee to see the lookup.</p></div>
+    <div id="trace"><p class="placeholder">Check a payee to see what happens behind the scenes.</p></div>
   </section>
 </main>
 
@@ -114,6 +129,9 @@ function strip(hex) {
   for (let i = 0; i < 64 && i < hex.length; i += 2) cells += `<i style="background:${RAMP[parseInt(hex.substr(i,2),16) >> 5]}"></i>`;
   return `<div class="strip" title="${esc(hex)}">${cells}</div>`;
 }
+const HEAD = {STOP: "Payment stopped", COOLING_OFF: "Held for 60 minutes", WARN: "This may be a scam",
+              CLEAR: "Payee verified", UNSCREENED: "Check unavailable"};
+const PILL = {STOP: "Stop", COOLING_OFF: "Cooling-off", WARN: "Warning", CLEAR: "Clear", UNSCREENED: "Unscreened"};
 let state = { screen: null, payment: null, payees: [], timer: null };
 
 async function api(path, body) {
@@ -127,10 +145,10 @@ async function loadState() {
   try {
     const s = await api("/v1/state");
     $("#bankname").textContent = s.display;
-    $("#where").textContent = s.country === "IN" ? "Payer's bank in India" : "Payment firm outside India (cross-border)";
+    $("#where").textContent = s.country === "IN" ? "Payer's bank, India" : "Payment firm outside India";
     $("#epoch").innerHTML = s.bundle
-      ? `Key period <b>${s.epoch}</b>, list version <b>${s.version}</b> · ${s.bundle.mb_in_memory} MB of tokens · <b>0</b> readable identifiers`
-      : (s.list_location && s.epoch ? `Key period <b>${s.epoch}</b> · no list held here: answers come from the sponsor bank in India · <b>0</b> readable identifiers` : "Waiting for the first list...");
+      ? `<b>0</b> readable identifiers held · ${s.bundle.mb_in_memory} MB of tokens`
+      : (s.list_location && s.epoch ? `<b>0</b> identifiers held · no list here: asks its sponsor bank in India` : "Waiting for the first list...");
   } catch (e) { $("#epoch").textContent = "Screening service not reachable"; }
 }
 
@@ -139,8 +157,7 @@ function home(prefill = "") {
   const chips = state.payees.map(p => `<button class="chip" data-v="${esc(p.vpa || p.mobile)}">${esc(p.name === "Unknown (mobile number)" ? p.mobile : p.name)}</button>`).join("");
   $("#screen").innerHTML = `
     <h2>Pay someone</h2>
-    <label class="field" for="payee">UPI ID or mobile number</label>
-    <input id="payee" type="text" autocomplete="off" placeholder="name@bank or 98XXXXXXXX" value="${esc(prefill)}">
+    <input id="payee" type="text" autocomplete="off" aria-label="UPI ID or mobile number" placeholder="UPI ID or mobile number" value="${esc(prefill)}">
     <div class="chips" aria-label="Demo payees">${chips}</div>
     <button class="primary" id="check">Check payee</button>
     <div class="history" id="history"></div>`;
@@ -154,7 +171,7 @@ async function loadHistory() {
   try {
     const ps = await api("/v1/payments");
     if (!ps.length || !$("#history")) return;
-    $("#history").innerHTML = "<div><b>Recent payments</b></div>" + ps.slice(0, 5).map(p =>
+    $("#history").innerHTML = ps.slice(0, 4).map(p =>
       `<div><span>${esc(p.payee)} · Rs ${Number(p.amount).toLocaleString("en-IN")}</span><span>${esc(p.status.toLowerCase())}</span></div>`).join("");
   } catch (e) {}
 }
@@ -176,8 +193,13 @@ async function check() {
 
 function verdictBox(r) {
   const m = r.message || {};
+  const why = m.short || (r.decision === "CLEAR" ? "Not on any fraud list we check" : m.body);
+  const details = m.short ? `<details><summary>Details</summary><p>${esc(m.body)}</p>${m.next ? `<p>${esc(m.next)}</p>` : ""}</details>` : "";
   return `<div class="verdict v-${r.decision}">
-    <h3>${esc(m.title)}</h3><p>${esc(m.body)}</p>${m.next ? `<p class="next">${esc(m.next)}</p>` : ""}</div>`;
+    <p class="head">${esc(HEAD[r.decision] || m.title)}</p>
+    <p class="why">${esc(why)}</p>
+    ${m.who_short ? `<p class="who">Flagged by ${esc(m.who_short)}</p>` : ""}
+    ${details}</div>`;
 }
 
 function showPayee(r) {
@@ -189,18 +211,17 @@ function showPayee(r) {
       <div><div class="name">${esc(p.display)}</div><div class="sub">${esc(p.vpa || "")} ${p.mobile_masked ? "· " + esc(p.mobile_masked) : ""}</div></div></div>
     ${verdictBox(r)}
     ${stop ? `
-      <button class="primary" disabled>Payment stopped</button>
       <button class="secondary" id="report">Report fraud: call 1930</button>
       <button class="secondary" id="review">Ask the bank to review</button>` : `
-      <label class="field" for="amt">Amount (Rs)</label>
-      <input id="amt" type="number" min="1" value="${r.decision === "CLEAR" ? 500 : 25000}">
+      <div class="amt"><label for="amt">Amount (Rs)</label>
+      <input id="amt" type="number" min="1" value="${r.decision === "CLEAR" ? 500 : 25000}"></div>
       ${r.decision === "WARN" ? `<label class="confirm"><input type="checkbox" id="ack"> <span>${esc(r.message.confirm)}</span></label>` : ""}
       <button class="primary" id="pay">${r.decision === "WARN" ? "Pay anyway" : "Pay"}</button>`}
     <div id="paystatus"></div>`;
   $("#back").onclick = () => home();
   if (stop) {
-    $("#report").onclick = () => $("#paystatus").innerHTML = `<div class="status">In a real app this dials 1930, the national cyber fraud helpline, or opens cybercrime.gov.in.</div>`;
-    $("#review").onclick = () => $("#paystatus").innerHTML = `<div class="status">Review request sent. The bank checks the flag with the authority that set it. If it is wrong, it is removed from every bank's list (see the operations dashboard).</div>`;
+    $("#report").onclick = () => $("#paystatus").innerHTML = `<div class="status"><div class="s-sub">In a real app this dials 1930 or opens cybercrime.gov.in.</div></div>`;
+    $("#review").onclick = () => $("#paystatus").innerHTML = `<div class="status"><div class="s-head">Review requested</div><div class="s-sub">If the flag is wrong, it is removed from every bank.</div></div>`;
     return;
   }
   if (r.decision === "WARN") { $("#pay").disabled = true; $("#ack").onchange = (e) => $("#pay").disabled = !e.target.checked; }
@@ -220,71 +241,71 @@ async function pay() {
 function renderPayment() {
   const p = state.payment, box = $("#paystatus");
   clearInterval(state.timer);
+  const rs = (n) => "Rs " + Number(n).toLocaleString("en-IN");
   if (p.status === "SENT") {
-    box.innerHTML = `<div class="status"><b>Rs ${p.amount.toLocaleString("en-IN")} sent</b><br>${p.sent_after_cooling_off ? "Sent after the cooling-off period." : p.warned ? "Sent after you confirmed the warning." : p.unscreened ? "Sent without a fraud check (check unavailable)." : "Payee verified."}</div>`;
+    box.innerHTML = `<div class="status"><div class="s-head">${rs(p.amount)} sent</div><div class="s-sub">${p.sent_after_cooling_off ? "After the cooling-off period" : p.warned ? "After you confirmed the warning" : p.unscreened ? "Without a fraud check" : "Payee verified"}</div></div>`;
     $("#pay") && ($("#pay").disabled = true);
   } else if (p.status === "HELD") {
     const draw = () => {
       const s = Math.max(0, Math.round(p.release_at - Date.now() / 1000));
-      box.innerHTML = `<div class="status"><b>Payment held</b><div class="countdown">${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}</div>
-        Rs ${p.amount.toLocaleString("en-IN")} will be sent when the timer ends unless you cancel it.
+      box.innerHTML = `<div class="status"><div class="s-sub">${rs(p.amount)} goes in</div>
+        <div class="countdown">${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}</div>
+        <div class="s-sub">unless you cancel</div>
         <button class="secondary" id="cancel">Cancel payment</button>
-        <button class="secondary" id="ff">Skip the wait (demo only)</button></div>`;
+        <button class="link" id="ff">Skip the wait (demo only)</button></div>`;
       $("#cancel").onclick = async () => { state.payment = await api(`/v1/payments/${p.id}/cancel`, {}); renderPayment(); };
       $("#ff").onclick = async () => { state.payment = await api(`/v1/payments/${p.id}/fast-forward`, {}); renderPayment(); };
     };
     draw(); state.timer = setInterval(draw, 1000);
     $("#pay").disabled = true;
   } else if (p.status === "CANCELLED") {
-    box.innerHTML = `<div class="status"><b>Payment cancelled</b><br>No money left your account.</div>`;
+    box.innerHTML = `<div class="status"><div class="s-head">Payment cancelled</div><div class="s-sub">No money left your account</div></div>`;
+    $("#pay") && ($("#pay").disabled = true);
   } else if (p.status === "DECLINED") {
-    box.innerHTML = `<div class="status"><b>Payment stopped</b></div>`;
+    box.innerHTML = `<div class="status"><div class="s-head">Payment stopped</div></div>`;
   }
 }
 
 function showTrace(r) {
   const t = r.trace || {}, holders = t.holders || [];
   const res = (r.results || []);
+  const first = res[0] || {};
+  const pill = `<span class="pill p-${r.decision}">${esc(PILL[r.decision] || r.decision)}</span>`;
   if (!t.blinded) {
-    $("#trace").innerHTML = `<div class="flash"><p class="total">${t.ms_total ?? "?"} ms<small>answered from this bank's cache: this payee was checked before in this key period, so no key holder was asked at all.</small></p>
-      ${res.map(x => `<div class="row"><span class="who">${esc(x.identifier)}</span>${strip(x.token_hex)}<span class="meta">${esc(x.via)}</span></div>`).join("")}</div>`;
+    $("#trace").innerHTML = `<div class="reveal">
+      <p class="label">Payee checked in</p>
+      <p class="total">${t.ms_total ?? "?"}<small>ms</small></p>
+      <div class="flow">
+        <div class="stage"><div class="k">Cached token<span>checked before this week</span></div>${strip(first.token_hex)}</div>
+        <div class="stage"><div class="k">Bank's list</div><div>${pill}</div></div>
+      </div>
+      <p class="saw">No key holder was asked.</p></div>`;
     return;
   }
-  const asked = new Set(holders.map(h => h.holder));
-  const holderRows = [1,2,3].map(h => {
+  const holderTiles = [1,2,3].map(h => {
     const a = holders.find(x => x.holder === h);
-    if (!a) return `<div class="row"><span class="who">Key holder ${h}</span>${strip(null)}<span class="meta">not asked</span></div>`;
-    return `<div class="row"><span class="who">Key holder ${h}</span>${strip(a.returned)}<span class="meta">${a.ok ? `${a.ms} ms · <span class="ok">proof checked</span>` : `<span class="bad">${esc(a.error || "failed")}</span>`}</span></div>`;
+    if (!a) return `<div class="holder idle"><div class="hn">Holder ${h}<span>not needed</span></div>${strip(null)}</div>`;
+    return `<div class="holder"><div class="hn">Holder ${h}${a.ok ? `<span class="tick">✓ proof</span>` : `<span class="cross">✗</span>`}</div>${strip(a.returned)}</div>`;
   }).join("");
-  const used = (t.used_holders || []).join(" and ");
-  $("#trace").innerHTML = `<div class="flash">
-    <p class="total">${t.ms_total} ms<small>from typing the payee to the decision, including both key holders' answers and their proofs</small></p>
-    <ol class="steps">
-      <li><div><p class="step-title">Your bank hides the payee</p>
-        <p class="step-note">Each identifier is mapped to a point on an elliptic curve and multiplied by a fresh random number. Check the same payee again and this strip will look completely different.</p>
-        ${res.map((x, i) => `<div class="row"><span class="who">${esc(x.identifier)}</span>${strip(t.blinded[i])}<span class="meta">sent out</span></div>`).join("")}
-        <div class="row"><span class="who">Time</span><span></span><span class="meta">${t.ms_blind} ms</span></div></div></li>
-      <li><div><p class="step-title">Two of the three key holders answer</p>
-        <p class="step-note">Each applies its share of the key and attaches a proof that it used the share it committed to. ${t.hedged ? "One holder was slow or down, so the bank also asked the third." : "Any two are enough, so one holder being down does not stop screening."}</p>
-        ${holderRows}</div></li>
-      <li><div><p class="step-title">Your bank combines the answers into the payee's token</p>
-        <p class="step-note">Using holders ${esc(used)}. The token is the same every time for this payee in this key period, and it is useless without two key holders.</p>
-        ${res.map(x => `<div class="row"><span class="who">${esc(x.identifier)}</span>${strip(x.token_hex)}<span class="meta">token</span></div>`).join("")}
-        <div class="row"><span class="who">Time</span><span></span><span class="meta">${t.ms_finalize} ms</span></div></div></li>
-      <li><div><p class="step-title">${t.ms_sponsor !== undefined ? "Checked by the sponsor bank in India" : "Checked against the bank's local list"}</p>
-        <p class="step-note">${t.ms_sponsor !== undefined ? "This firm is outside India, so it holds no list. It sent only the token to its Indian sponsor bank, which checked it and sent back the answer. RBI's 2018 rule keeps payment-system data in India; only this payment's answer crosses the border." : "The list holds only tokens: exact tokens for confirmed flags, and Bloom filters sized from fraud volume for the softer tiers."}</p>
-        ${res.map(x => `<div class="row"><span class="who">${esc(x.identifier)}</span><span>${esc(x.via)}</span><span class="meta">${esc(x.decision)}</span></div>`).join("")}
-        <div class="row"><span class="who">Time</span><span></span><span class="meta">${t.ms_sponsor !== undefined ? t.ms_sponsor : t.ms_lookup} ms</span></div></div></li>
-    </ol>
-    <h2 style="margin-top:22px;font-size:19px">Who learned what</h2>
-    <table class="learned">
-      <tr><th>Party</th><th>What it saw</th></tr>
-      <tr><td>Your bank</td><td>The payee (it has to send the money anyway) and the result.</td></tr>
-      ${[1,2,3].map(h => `<tr><td>Key holder ${h}</td><td>${asked.has(h) ? "Random-looking points and a random lookup number. If the payment goes out, the payment switch quotes that number back so the lookup is not counted against your bank. Not the payee, and not whether the payee is flagged." : "Nothing. It was not asked."}</td></tr>`).join("")}
-      ${t.ms_sponsor !== undefined ? `<tr><td>Sponsor bank in India</td><td>The payee's token for this key period, not the payee. It checked the token against the list, which never leaves India, and sent back only the answer (${t.ms_sponsor} ms).</td></tr>` : ""}
-      <tr><td>List builder</td><td>Nothing. It is not part of a lookup.</td></tr>
-      <tr><td>Other banks</td><td>Nothing.</td></tr>
-    </table></div>`;
+  const sponsor = t.ms_sponsor !== undefined;
+  const learned = [1,2,3].map(h => `<tr><td>Key holder ${h}</td><td>${holders.some(x => x.holder === h) ? "Random-looking points and a random lookup number. Not the payee, not the result." : "Nothing. It was not asked."}</td></tr>`).join("");
+  $("#trace").innerHTML = `<div class="reveal">
+    <p class="label">Payee checked in</p>
+    <p class="total">${t.ms_total}<small>ms</small></p>
+    <div class="flow">
+      <div class="stage"><div class="k">Payee, hidden<span>new noise every time</span></div>${strip(t.blinded[0])}</div>
+      <div class="stage"><div class="k">Key holders<span>any 2 of 3</span></div><div class="holders">${holderTiles}</div></div>
+      <div class="stage"><div class="k">Token<span>useless without 2 holders</span></div>${strip(first.token_hex)}</div>
+      <div class="stage"><div class="k">${sponsor ? "Sponsor bank<span>in India</span>" : "Bank's list<span>tokens only</span>"}</div><div>${pill}</div></div>
+    </div>
+    <p class="saw">The key holders saw only noise. <b>Never the payee.</b></p>
+    <details class="more"><summary>Who learned what</summary>
+      <table class="learned">
+        <tr><td>Your bank</td><td>The payee (it sends the money anyway) and the result.</td></tr>
+        ${learned}
+        ${sponsor ? `<tr><td>Sponsor bank</td><td>The payee's token for this week, not the payee. The list never leaves India.</td></tr>` : ""}
+        <tr><td>List builder, other banks</td><td>Nothing.</td></tr>
+      </table></details></div>`;
 }
 
 (async function init() {

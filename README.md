@@ -109,22 +109,22 @@ All numbers come from the notebooks in this repository. The JSON and CSV files a
 | Key holder: evaluate | 0.116 ms (8,642 a second per core) |
 | Bank: combine, unblind, finalise | 0.431 ms |
 | **Compute per lookup** | **0.70 ms**, against NPCI's 10,000 ms limit for Validate Address |
-| Key-holder load for all UPI new-payee lookups at peak (3,600 a second, assumed) | **About 0.4 CPU core per holder** (4 CPU-hours a day) |
+| Key-holder load if every UPI payment needed a lookup, at peak (24,000 a second; repeat payees are cached, so the real load is lower) | **About 2.8 CPU cores per holder** (26 CPU-hours a day) |
 | Key change: re-tokenise 96 lakh identifiers | About 19 CPU-minutes per holder |
 
 Measured on the laptop above with `rbcl` (libsodium). The network round trip to the holders is not included yet.
 
 ### 4.2 Wrongful warnings vs memory (`04_false_alarms.ipynb`)
 
-Warning tier: 48 lakh identifiers. Traffic: 12.3 crore first-time-payee lookups a day over 1 crore modelled payees. Each row is the mean over 8 random keys. For scale, there were about 6,600 financial-fraud complaints a day in 2025.
+Warning tier: 48 lakh identifiers. Traffic: all 82.2 crore UPI payments a day over 1 crore modelled payees, because every payment is checked against the list, including payments to cached payees. Each row is the mean over 8 random keys. For scale, there were about 6,600 financial-fraud complaints a day in 2025.
 
 | Storage | MB per bank | Wrongful warnings a day | Worst key | Busiest wrongly flagged payee, per day | False warnings per real case |
 |---|---:|---:|---:|---:|---:|
-| Bloom filter, 1% | 5.8 | 13,55,364 | 29,35,019 | 17,93,895 | 206 |
-| Bloom filter, 0.1% | 8.6 | 1,12,668 | 1,85,167 | 77,991 | 17 |
-| Bloom filter, 0.01% | 11.5 | 11,445 | 18,929 | 5,452 | 1.7 |
-| Bloom filter, 0.001% | 14.4 | 1,151 | 2,095 | 1,244 | 0.17 |
-| Bloom filter, 0.0001% | 17.3 | 136 | 666 | 608 | 0.02 |
+| Bloom filter, 1% | 5.8 | 90,35,763 | 1,95,66,793 | 1,19,59,300 | 1,373 |
+| Bloom filter, 0.1% | 8.6 | 7,51,121 | 12,34,448 | 5,19,942 | 114 |
+| Bloom filter, 0.01% | 11.5 | 76,302 | 1,26,192 | 36,349 | 11.6 |
+| Bloom filter, 0.001% | 14.4 | 7,672 | 13,968 | 8,296 | 1.2 |
+| Bloom filter, 0.0001% | 17.3 | 907 | 4,439 | 4,054 | 0.14 |
 | Exact 64-bit tokens | 38.5 | 0 | 0 | 0 | 0 |
 
 ![Wrongful warnings and memory per bank](figures/wrongful_warnings_vs_memory.png)
@@ -136,9 +136,9 @@ At the rates usually chosen for Bloom filters, wrongful warnings would swamp rea
 | Tier | Storage | False-positive rate | Bits per identifier | MB per bank | Wrongful alarms a day, all UPI |
 |---|---|---:|---:|---:|---:|
 | Confirmed (stop) | Exact 64-bit tokens | ~10^-13 | 64 | 15.4 | ~0 |
-| Suspected (cooling-off) | Bloom filter | 5.3 x 10^-7 | 30.0 | 10.8 | 66 |
-| Registry-only (warning) | Bloom filter | 5.3 x 10^-6 | 25.2 | 15.2 | 658 |
-| **Total, 96 lakh identifiers** | | | | **41.4** | |
+| Suspected (cooling-off) | Bloom filter | 8.0 x 10^-8 | 33.9 | 12.3 | 66 |
+| Registry-only (warning) | Bloom filter | 8.0 x 10^-7 | 29.2 | 17.5 | 658 |
+| **Total, 96 lakh identifiers** | | | | **45.2** | |
 
 Storing every tier as exact tokens would take 77 MB.
 
@@ -148,11 +148,11 @@ Run at 0.1% so the effect is easy to see: 13 weeks of traffic, the same keys for
 
 | Set-up | Wrongful warnings a day | Busiest wrongly flagged payee, per day | Innocent payees ever flagged | Longest time flagged | Cleared within a week |
 |---|---:|---:|---:|---:|---:|
-| A. Fixed key | 7,12,740 | 17,93,895 | 10,073 | 91 days | 0% |
-| B. Fixed key + exception list (~106 entries) | 67,254 | 101 | 9,967 | 91 days | 0% |
-| C. Weekly key change + exception list | 67,057 | 101 | 1,28,013 | 21 days | 99.9% |
+| A. Fixed key | 47,51,597 | 1,19,59,300 | 10,073 | 91 days | 0% |
+| B. Fixed key + exception list (~106 entries) | 4,48,362 | 672 | 9,967 | 91 days | 0% |
+| C. Weekly key change + exception list | 4,47,046 | 672 | 1,28,013 | 21 days | 99.9% |
 
-In one run of A, the single busiest payee happened to collide, which is where the 17.9 lakh comes from. The exception list prevents exactly that. The weekly key change does not reduce the total; it spreads it thin. A wrongly matched payee is cleared within about a week instead of staying flagged for good.
+In one run of A, the single busiest payee happened to collide, which is where the 1.2 crore comes from. The exception list prevents exactly that. The weekly key change does not reduce the total; it spreads it thin. A wrongly matched payee is cleared within about a week instead of staying flagged for good.
 
 ### 4.5 Does pooling help? (`05_pooling_amlworld.ipynb`)
 
@@ -186,8 +186,8 @@ A bug found on the way: pandas 3 stores timestamps in microseconds, and the note
 
 With Zipf popularity (s = 0.85) over 1 crore payees:
 
-- the busiest payee gets about 17.9 lakh lookups a day;
-- the top 1,000 payees get 18.5% of all lookups;
+- the busiest payee gets about 1.2 crore payments a day;
+- the top 1,000 payees get 18.5% of all payments;
 - the top 1 lakh get 45.7%.
 
 That is why one false positive in the wrong place matters so much, and why the exception list covers the top 1 lakh.
@@ -249,7 +249,7 @@ All on one laptop (Intel Core Ultra 5 125H, 14 cores, 16 GB, on mains power). Th
 | What | Result | File |
 |---|---|---|
 | First key ceremony and full build through the running services (this is what a weekly key change costs) | Key ceremony 1.0 s. Turning 99,44,814 identifiers into tokens through the holders, every proof checked: 1 hour 40 minutes (about 2,400 a second at full CPU speed; the laptop ran throttled for the first 40 minutes). Building and signing the list: 49 s. Every bank switched 0.8 s after it was published, and the old key shares were deleted 0.05 s later | `results/national_scale.json` |
-| Signed list per bank | 46.3 MB | same |
+| Signed list per bank | 46.3 MB in this run. The filters are now sized for every UPI payment (D9c), which makes the list 50.2 MB (full-size build with the same code) | same, `results/national_offline.json` |
 | Screening a new payee, end to end, both proofs verified | median 4.8 ms, 99th percentile 6.9 ms (bank's own work: 0.12 ms blinding, 0.23 ms finishing the token, 0.20 ms list lookup) | `results/system_benchmark.json` |
 | The same with key holder 2 offline | median 5.7 ms | same |
 | Repeat payee (bank's cache) | about 0.15 ms, no holder contacted | same |
@@ -310,7 +310,6 @@ MuleSieve/
 ## 7. Assumptions and limits
 
 **Assumptions** (no public data exists for these; each is marked in the code):
-- 15% of UPI payments go to a first-time payee. This is the UK ratio of Confirmation of Payee checks to Faster Payments.
 - Payee popularity follows Zipf with s = 0.85 (Bitcoin in-degree, Kondor et al. 2014). Notebook 03 sweeps 0.7 to 1.0.
 - Each flagged account has 3 identifiers, and the tiers split 20 / 30 / 50%.
 - Fraud complaints per day stand in for real warnings per day.

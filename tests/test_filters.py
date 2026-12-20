@@ -6,7 +6,7 @@ import math
 import numpy as np
 
 from mulesieve.filters import BloomFilter, ExactSet, bloom_fpr, bloom_params, tier_fpr
-from mulesieve.policy import LOOKUPS_PER_DAY, REAL_CASES_PER_DAY
+from mulesieve.policy import SCREENINGS_PER_DAY, REAL_CASES_PER_DAY
 
 rng = np.random.default_rng(1)
 
@@ -50,12 +50,12 @@ def test_no_floor_for_small_filters_with_tiny_targets():
 
 
 def test_sizing_rule_reproduces_notebook_04():
-    f_warn = tier_fpr(1 / 10, REAL_CASES_PER_DAY, LOOKUPS_PER_DAY)
-    f_cool = tier_fpr(1 / 100, REAL_CASES_PER_DAY, LOOKUPS_PER_DAY)
-    assert abs(f_warn - 5.34e-6) < 0.01e-6
-    assert abs(f_cool - 5.34e-7) < 0.01e-7
+    f_warn = tier_fpr(1 / 10, REAL_CASES_PER_DAY, SCREENINGS_PER_DAY)
+    f_cool = tier_fpr(1 / 100, REAL_CASES_PER_DAY, SCREENINGS_PER_DAY)
+    assert abs(f_warn - 8.01e-7) < 0.01e-7
+    assert abs(f_cool - 8.01e-8) < 0.01e-8
     m, k = bloom_params(4_812_000, f_warn)
-    assert abs(m / 4_812_000 - 25.2) < 0.1          # bits per identifier, as in the PDF
+    assert abs(m / 4_812_000 - 29.2) < 0.1          # bits per identifier, as in notebook 04
 
 
 def test_exact_set():

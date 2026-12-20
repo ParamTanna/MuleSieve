@@ -2,16 +2,16 @@
   "plan": {
     "warn": {
       "store": "Bloom filter",
-      "fpr": 5.339758655988871e-06,
-      "bits_per_id": 25.221303406396324,
-      "mb_per_bank": 15.17061399894739,
+      "fpr": 8.009637983983306e-07,
+      "bits_per_id": 29.162533861995662,
+      "mb_per_bank": 17.54126411799039,
       "expected_wrongful_per_day": 658.082191780822
     },
     "cool": {
       "store": "Bloom filter",
-      "fpr": 5.339758655988871e-07,
-      "bits_per_id": 30.004879863034127,
-      "mb_per_bank": 10.828761142569016,
+      "fpr": 8.009637983983306e-08,
+      "bits_per_id": 33.94611031863346,
+      "mb_per_bank": 12.251151213994817,
       "expected_wrongful_per_day": 65.8082191780822
     },
     "hold": {
@@ -19,9 +19,9 @@
       "fpr": 1.0434361708000495e-13,
       "bits_per_id": 64,
       "mb_per_bank": 15.3984,
-      "expected_wrongful_per_day": 1.2859509324327707e-05
+      "expected_wrongful_per_day": 8.573006216218471e-05
     }
   },
-  "total_mb": 41.397775141516405,
+  "total_mb": 45.190815331985206,
   "all_exact_mb": 76.992
 }

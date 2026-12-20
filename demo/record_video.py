@@ -2,6 +2,7 @@
 
     pip install playwright        (uses the installed Google Chrome)
     python -m demo.record_video   -> demo_video/MuleSieve_demo.mp4
+    python -m demo.record_video --state other_state_dir   (if run_local used --state)
 
 Nothing is staged: every screen is the real app talking to the real services.
 Each scene is recorded on its own, trimmed to its useful part, captioned, and
@@ -10,6 +11,7 @@ stop -> privacy -> cooling-off -> correction -> leak test.
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import shutil
@@ -20,7 +22,9 @@ from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "demo_video"
-CFG = json.loads((ROOT / "demo_state" / "config.json").read_text())
+_ap = argparse.ArgumentParser()
+_ap.add_argument("--state", default=str(ROOT / "demo_state"))
+CFG = json.loads((Path(_ap.parse_args().state) / "config.json").read_text())
 APP = CFG["banks"]["DEMO-BANK-A"]["url"] + "/"
 OPS = CFG["builder_url"] + "/"
 W, H = 1920, 1080
@@ -31,7 +35,7 @@ CAPTION_JS = """(t) => {
   if (!c) {
     c = document.createElement('div'); c.id = '__cap';
     c.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:16px 36px;background:#13213A;color:#fff;' +
-      'font:500 25px Bahnschrift,Segoe UI,sans-serif;z-index:99999;line-height:1.35';
+      'font:500 28px Bahnschrift,Segoe UI,sans-serif;z-index:99999;line-height:1.35;text-align:center';
     document.body.appendChild(c);
   }
   c.textContent = t;
@@ -68,65 +72,58 @@ async def type_payee(page, payee):
 
 async def s_stop(page):
     await zoomed(page, APP)
-    await caption(page, "A customer of an Indian bank is about to pay a stranger who promised high returns.")
+    await caption(page, "A customer is about to pay a stranger who promised high returns.")
     t0 = asyncio.get_running_loop().time()
     await page.wait_for_timeout(1500)
     await type_payee(page, "wealthdesk.official@paydemo")
-    await page.wait_for_timeout(2500)
-    await caption(page, "Payment stopped in milliseconds: the payee is on the national mule list. "
-                        "The customer is told why, and how to report it.")
-    await page.wait_for_timeout(4000)
-    await caption(page, "Behind the scenes: two of three key holders answered, each with a proof. "
-                        "They saw only random points, never the payee.")
+    await page.wait_for_timeout(2000)
+    await caption(page, "Stopped in milliseconds. The payee is on the national mule list.")
+    await page.wait_for_timeout(3500)
+    await caption(page, "Two of three key holders answered. They saw only noise, never the payee.")
     await page.wait_for_timeout(4500)
     return t0
 
 
 async def s_cool(page):
     await zoomed(page, APP)
-    await caption(page, "A payee flagged only as suspected by its own bank: the payment is held for 60 minutes.")
+    await caption(page, "This payee is only suspected by its own bank.")
     await type_payee(page, "quickloans.help@ybldemo")
     await page.wait_for_timeout(1500)
     await page.click("#pay")
-    await page.wait_for_timeout(2200)
-    await caption(page, "The customer can cancel during the hold. This follows RBI's April 2026 discussion paper.")
-    await page.wait_for_timeout(2000)
+    await caption(page, "So the payment waits 60 minutes. The customer can cancel.")
+    await page.wait_for_timeout(2600)
     await page.click("#cancel")
-    await page.wait_for_timeout(1500)
+    await page.wait_for_timeout(1600)
 
 
 async def s_correct(page):
-    await zoomed(page, OPS)
-    await page.wait_for_timeout(1200)
-    await caption(page, "The network: three key holders, two banks. Each bank holds only tokens: "
-                        "0 readable identifiers.")
-    await page.wait_for_timeout(3500)
-    await page.evaluate("document.querySelector('#remove').scrollIntoView({block: 'center'})")
-    await caption(page, "A shopkeeper was wrongly flagged. Remove him from every bank:")
-    await page.wait_for_timeout(1500)
+    await zoomed(page, OPS + "?focus=network")
+    await caption(page, "Every bank holds only tokens. Zero readable identifiers.")
+    await page.wait_for_timeout(4000)
+    await zoomed(page, OPS + "?focus=correct")
+    await caption(page, "A shopkeeper was wrongly flagged. One click removes him everywhere.")
+    await page.wait_for_timeout(1800)
     await page.click("#remove")
     await page.wait_for_selector("#job .big", timeout=600_000)
-    await caption(page, "Every bank switched to the corrected, signed list, without changing the key.")
-    await page.wait_for_timeout(4000)
+    await caption(page, "Every bank switched in under a second.")
+    await page.wait_for_timeout(3500)
 
 
 async def s_clear(page):
     await zoomed(page, APP)
-    await caption(page, "Back at the bank: the shopkeeper can be paid again.")
+    await caption(page, "He can be paid again.")
     await type_payee(page, "anil.traders@okdemo")
-    await page.wait_for_timeout(3500)
+    await page.wait_for_timeout(3000)
 
 
 async def s_leak(page):
-    await zoomed(page, OPS)
-    await page.evaluate("document.querySelector('#leak').scrollIntoView({block: 'center'})")
-    await caption(page, "An insider steals the bank's list and tests 20,000 phone numbers, some of them flagged.")
+    await zoomed(page, OPS + "?focus=leak")
+    await caption(page, "An insider steals a bank's list and tests 20,000 phone numbers.")
+    await page.wait_for_timeout(1500)
     await page.click("#leak")
-    await page.wait_for_selector("#leakout table", timeout=600_000)
-    await page.evaluate("document.querySelector('#leakout').scrollIntoView({block: 'center'})")
-    await caption(page, "A hashed list gives up every number. MuleSieve's list gives up none. "
-                        "Only two key holders together could change that.")
-    await page.wait_for_timeout(5500)
+    await page.wait_for_selector("#leakout .leak", timeout=600_000)
+    await caption(page, "Hashed list: every flagged number found. MuleSieve's list: none.")
+    await page.wait_for_timeout(5000)
 
 
 def ffmpeg(*args):
@@ -140,21 +137,21 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch(channel="chrome")
         parts = []
-        for name, fn, tail in [("1_stop", s_stop, 12.5), ("2_cool", s_cool, 9.5), ("3_correct", s_correct, None),
-                               ("4_clear", s_clear, 4.0), ("5_leak", s_leak, None)]:
+        for name, fn, tail in [("1_stop", s_stop, 13.5), ("2_cool", s_cool, 8.5), ("3_correct", s_correct, 16.0),
+                               ("4_clear", s_clear, 3.5), ("5_leak", s_leak, (3.8, 6.0))]:
             vid, _ = await scene(browser, name, fn)
             parts.append((name, vid, tail))
             print("recorded", name, flush=True)
         await browser.close()
-    # Trim each scene: drop the page-load second at the start; for the scenes
-    # with a long wait (correction, leak test) cut the waiting in the middle.
+    # Trim each scene: drop the page-load second at the start; for the leak
+    # test, cut the wait while it runs.
     clips = []
     for name, vid, tail in parts:
         dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
                                     "default=nw=1:nk=1", str(vid)], capture_output=True, text=True).stdout)
         out = OUT / "raw" / f"{name}.mp4"
-        if tail is None:          # keep the first 7 s and the last 5 s
-            keep = "between(t,0.8,7.5)+gte(t,{:.2f})".format(dur - 5.0)
+        if isinstance(tail, tuple):   # keep the start up to tail[0] s and the last tail[1] s
+            keep = "between(t,0.8,{:.2f})+gte(t,{:.2f})".format(tail[0], dur - tail[1])
             ffmpeg("-i", str(vid), "-vf", f"select='{keep}',setpts=N/FRAME_RATE/TB", "-r", "30",
                    "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out))
         else:

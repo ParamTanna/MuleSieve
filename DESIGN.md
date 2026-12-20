@@ -71,14 +71,14 @@ From 1 January 2027, RBI's amended customer-protection directions put the burden
 | Reversing a SHA-256 list of 32 lakh mobile numbers | All recovered in 24.7 min on a laptop; ~1.2 s on a T4 (published rate) | `01_hash_reversal.py` |
 | RFC 9497 test vectors | All match | `02` |
 | Compute per lookup | 0.70 ms (bank 0.58, holder 0.12) | `02` |
-| Holder load for all UPI new-payee lookups at peak (assumed 3,600/s) | ~0.4 CPU core per holder | `02` |
-| Wrongful warnings a day at 0.1% / 0.001% / exact tokens | 1,12,668 / 1,151 / 0 | `04` |
-| Memory per bank, recommended setting | ~41 MB (all exact: 77 MB) | `04` |
-| Exception list, busiest wrongly flagged payee | 17.9 lakh wrongful warnings a day down to ~100 | `04` |
+| Holder load if every UPI payment needed a lookup, at peak (24,000/s) | ~2.8 CPU cores per holder | `02` |
+| Wrongful warnings a day at 0.1% / 0.001% / exact tokens | 7,51,121 / 7,672 / 0 | `04` |
+| Memory per bank, recommended setting | ~45 MB (all exact: 77 MB) | `04` |
+| Exception list, busiest wrongly flagged payee | 1.2 crore wrongful warnings a day down to ~700 | `04` |
 | Weekly key change | 99.9% of wrongly matched payees cleared within a week | `04` |
 | Pooled vs own-bank list (AMLworld, 24 h reporting delay) | 17.5% vs 4.7% of laundering payments flagged (3.7x) | `05` |
 
-The 15% first-time-payee share, Zipf payee popularity, 3 identifiers per account and the 20/30/50 tier split are assumptions (see `03_payment_data.ipynb`).
+Zipf payee popularity, 3 identifiers per account and the 20/30/50 tier split are assumptions (see `03_payment_data.ipynb`).
 
 ## Limits we accept
 

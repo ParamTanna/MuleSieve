@@ -117,7 +117,7 @@ Numbers marked *measured* come from `tests/`, `bench/` and `results/` in this re
 
 **Chosen.** Each soft tier has one Bloom filter per source (bank-suspected and FRI High; registry-reported and FRI Medium). The tier's false-positive budget is split evenly between them.
 
-**Cost.** Splitting a filter of n items at rate f into S filters at rate f/S costs 1.44 x log2(S) extra bits per item. With S = 2, that is 1.44 bits, about 6% (*measured*: 26.7 bits per identifier for the warning tier against 25.2 in notebook 04).
+**Cost.** Splitting a filter of n items at rate f into S filters at rate f/S costs 1.44 x log2(S) extra bits per item. With S = 2, that is 1.44 bits, about 6% (*measured*: 30.7 bits per identifier for the warning tier against 29.2 in notebook 04).
 
 **Why it is worth it.** RBI's final debit-hold directions (27 November 2026) require notice with reasons. A warning that says "flagged by the bank that holds this account" is something a customer can act on and contest. "Flagged by someone" is not.
 
@@ -136,9 +136,11 @@ Double hashing is fine at national scale (0 false hits in our test at 2 lakh ite
 
 ### D9c. Tier false-positive rates are set from fraud volume
 
-**Chosen.** `f_tier = (false alarms accepted per real case) x (real cases per day) / (lookups per day)`, with 1 false warning per 10 real cases and 1 false cooling-off per 100. This gives 5.34 x 10^-6 and 5.34 x 10^-7.
+**Chosen.** `f_tier = (false alarms accepted per real case) x (real cases per day) / (payments checked per day)`, with 1 false warning per 10 real cases and 1 false cooling-off per 100. This gives 8.0 x 10^-7 and 8.0 x 10^-8.
 
-**Source.** Notebook 04 and our application. Inputs: about 6,581 financial-fraud complaints a day (NCRP 2025, 24.02 lakh) and 12.3 crore first-time-payee lookups a day (*assumed*: 15% of UPI volume is to a new payee). `tests/test_filters.py` reproduces both rates.
+**Source.** Notebook 04 and our application. Inputs: about 6,581 financial-fraud complaints a day (NCRP 2025, 24.02 lakh) and 82.2 crore UPI payments a day (NPCI, October 2026). Every payment counts, not only payments to new payees: a bank checks each payment against the current list, including payments to payees whose token it has cached, so a wrongly matched payee would be warned on every payment. Counting every payment also needs no assumption about how many payees are new. `tests/test_filters.py` reproduces both rates.
+
+**Measured.** At these rates the national list (99.4 lakh identifiers) is 50.2 MB, built with the same code as the services (`results/national_offline.json`). The services' national run on 16 Dec used the earlier, slightly higher rates and a 46.3 MB list; its timings are kept, since a few MB more does not change them materially.
 
 ## D10. Two ways to change the list: correction and key change
 

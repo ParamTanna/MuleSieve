@@ -6,53 +6,83 @@
 <title>MuleSieve demo: network operations</title>
 <style>
   :root {
-    --paper: #F6F7F9; --ink: #13213A; --ink-2: #44526B; --rule: #D6DBE4; --panel: #FFFFFF;
-    --stop: #B42318; --cool: #B54708; --warn: #946200; --clear: #067647; --neutral-bg: #EEF1F6;
+    --paper: #F4F6F9; --ink: #13213A; --ink-2: #5A667C; --rule: #DDE2EA; --panel: #FFFFFF;
+    --stop: #B42318; --stop-bg: #FDECEA; --clear: #067647; --clear-bg: #E7F6EE; --neutral-bg: #EDF0F5;
     --display: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
     --body: "Segoe UI", system-ui, -apple-system, sans-serif;
-    --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--body); }
-  header { display: flex; align-items: baseline; gap: 18px; padding: 14px 28px; background: var(--ink); color: #fff; flex-wrap: wrap; }
-  header h1 { font: 600 22px var(--display); margin: 0; }
-  header .sub { color: #C7D0DF; }
-  header .epoch { margin-left: auto; font: 500 15px var(--display); }
-  main { padding: 22px 28px 48px; max-width: 1400px; }
-  h2 { font: 600 20px var(--display); margin: 26px 0 10px; }
-  main > h2:first-child { margin-top: 0; }
-  .lede { color: var(--ink-2); margin: -4px 0 12px; max-width: 90ch; font-size: 14px; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-  @media (max-width: 1000px) { .grid3, .grid2 { grid-template-columns: 1fr; } }
-  .box { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
-  .box h3 { font: 600 16px var(--display); margin: 0 0 6px; display: flex; justify-content: space-between; gap: 10px; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--body); }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 16px 36px; }
+  header h1 { font: 600 20px var(--display); margin: 0; }
+  header .sub { color: var(--ink-2); }
+  header .epoch { margin-left: auto; font: 500 14px var(--display); color: var(--ink-2); }
+  main { padding: 8px 36px 48px; max-width: 1360px; }
+  section { margin-bottom: 40px; }
+  h2 { font: 600 22px var(--display); margin: 0 0 4px; }
+  .lede { color: var(--ink-2); margin: 0 0 14px; font-size: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  @media (max-width: 1000px) { .grid3, .grid2, .split { grid-template-columns: 1fr; } }
+  .box { background: var(--panel); border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(19,33,58,.06), 0 8px 24px rgba(19,33,58,.05); }
+  .box h3 { font: 600 17px var(--display); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
   .up { background: var(--clear); } .down { background: var(--stop); }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font-size: 14px; }
-  .kv dt { color: var(--ink-2); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .strip { display: grid; grid-template-columns: repeat(32, 1fr); height: 14px; border-radius: 3px; overflow: hidden; margin: 3px 0; }
+  .strip { display: grid; grid-template-columns: repeat(32, 1fr); height: 14px; border-radius: 3px; overflow: hidden; margin: 5px 0; }
   .strip i { display: block; }
-  .seen { margin-top: 8px; font-size: 13px; color: var(--ink-2); }
-  button { font: 500 14px var(--display); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer; }
-  button.main { background: var(--ink); color: #fff; }
+  .small { font-size: 13px; color: var(--ink-2); }
+  .zero { font: 600 56px/1 var(--display); color: var(--clear); }
+  .zero-l { font: 500 15px var(--display); color: var(--ink-2); margin: 4px 0 10px; }
+  button { font: 500 14px var(--display); padding: 9px 16px; border-radius: 10px; border: 1px solid #C3CAD6; background: #fff; color: var(--ink); cursor: pointer; }
+  button.main { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button.tiny { font-size: 12px; padding: 4px 10px; }
   button:disabled { opacity: .5; cursor: wait; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #5B8DEF; outline-offset: 2px; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-  input, select { font: 14px var(--body); padding: 7px 9px; border: 1px solid #B9C1CE; border-radius: 8px; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #5B8DEF; outline-offset: 2px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, select { font: 15px var(--body); padding: 9px 11px; border: 1px solid #C3CAD6; border-radius: 10px; }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-  th { font: 600 14px var(--display); color: var(--ink-2); }
+  th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 600 13px var(--display); color: var(--ink-2); }
   td.num { font-variant-numeric: tabular-nums; }
-  .timeline { position: relative; height: 34px; margin: 10px 0 4px; background: var(--neutral-bg); border-radius: 6px; }
-  .timeline .mark { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--ink); }
-  .timeline .mark span { position: absolute; top: 36px; left: -2px; font-size: 12px; white-space: nowrap; color: var(--ink-2); }
-  .steps { margin: 34px 0 0; padding-left: 20px; font-size: 14px; }
-  .big { font: 600 34px var(--display); }
-  .big small { font: 400 14px var(--body); color: var(--ink-2); margin-left: 8px; }
-  .found-bad { color: var(--stop); font-weight: 600; } .found-good { color: var(--clear); font-weight: 600; }
-  .note { font-size: 13px; color: var(--ink-2); }
-  a { color: #1D4ED8; }
+  .bad { color: var(--stop); font-weight: 600; } .good { color: var(--clear); font-weight: 600; }
+
+  /* correction result */
+  .result { margin-top: 22px; }
+  .big { font: 600 84px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .big small { font: 500 22px var(--display); color: var(--ink-2); margin-left: 6px; }
+  .big-l { font: 500 18px var(--display); color: var(--ink-2); margin: 6px 0 18px; }
+  .banks-done { display: flex; gap: 10px; flex-wrap: wrap; }
+  .done { background: var(--clear-bg); color: var(--clear); font: 600 15px var(--display); padding: 8px 14px; border-radius: 999px; }
+  .steps { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; font-size: 13px; color: var(--ink-2); }
+  .steps b { color: var(--ink); font-weight: 600; }
+
+  /* leak test */
+  .leak { display: grid; grid-template-columns: 260px 1fr 130px; gap: 14px 18px; align-items: center; margin-top: 18px; }
+  .leak .what { font: 500 16px var(--display); }
+  .bar { height: 18px; border-radius: 9px; background: var(--neutral-bg); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 9px; }
+  .leak .n { font: 600 22px var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+  .leak .n small { font: 400 13px var(--body); color: var(--ink-2); }
+  details { margin-top: 14px; font-size: 13px; color: var(--ink-2); }
+  summary { cursor: pointer; }
+
+  /* focus mode for the demo video: one panel, larger */
+  body.focus main > section:not(.on) { display: none; }
+  body.focus main { padding-top: 40px; max-width: 1280px; }
+  body.focus h2 { font-size: 30px; }
+  body.focus .lede { font-size: 17px; margin-bottom: 22px; }
+  body.focus .leak { grid-template-columns: 320px 1fr 150px; gap: 22px 22px; }
+  body.focus .leak .what { font-size: 19px; }
+  body.focus .bar { height: 26px; border-radius: 13px; }
+  body.focus .leak .n { font-size: 28px; }
+  body.focus .big { font-size: 120px; }
+  body.focus #rekey, body.focus #kind { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .bar i { transition: width .9s ease-out; }
+    .pop { animation: pop .4s ease-out both; }
+    @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  }
 </style>
 </head>
 <body>
@@ -62,42 +92,48 @@
   <span class="epoch" id="epoch"></span>
 </header>
 <main>
-  <h2>Key holders</h2>
-  <p class="lede">Each holds one share of the key. Any two can answer a lookup; one alone cannot. They see random-looking points, never a payee. The strips show the last thing each one received from a bank: noise.</p>
-  <div class="grid3" id="holders"></div>
+  <section id="sec-network">
+    <h2>Key holders</h2>
+    <p class="lede">Any two of three answer a lookup. What they receive from banks is noise.</p>
+    <div class="grid3" id="holders"></div>
+    <h2 style="margin-top:30px">Banks</h2>
+    <p class="lede">Each holds only tokens.</p>
+    <div class="grid2" id="banks"></div>
+  </section>
 
-  <h2>Banks and payment firms</h2>
-  <p class="lede">Each keeps only the signed token list for the current key period. It holds no readable identifier from the flagged list.</p>
-  <div class="grid2" id="banks"></div>
-
-  <h2>Correct a wrong flag</h2>
-  <p class="lede">A shopkeeper was wrongly flagged. The list builder removes the identifiers, re-signs the list, and every bank switches. The key stays the same, so this takes seconds. A key change re-draws every token and deletes the old key shares, so old copies stop matching for good.</p>
-  <div class="box">
-    <div class="actions">
-      <select id="kind"><option value="vpa">UPI ID</option><option value="mob">Mobile</option><option value="acc">Account (IFSC:number)</option></select>
-      <input id="value" value="anil.traders@okdemo" size="30" aria-label="Identifier">
-      <button class="main" id="remove">Remove from every bank</button>
-      <button id="rekey">Change the key now</button>
+  <section id="sec-correct">
+    <h2>Correct a wrong flag</h2>
+    <p class="lede">Remove it from every bank's list. The key stays the same.</p>
+    <div class="box">
+      <div class="actions">
+        <select id="kind" aria-label="Identifier type"><option value="vpa">UPI ID</option><option value="mob">Mobile</option><option value="acc">Account (IFSC:number)</option></select>
+        <input id="value" value="anil.traders@okdemo" size="28" aria-label="Identifier">
+        <button class="main" id="remove">Remove from every bank</button>
+        <button id="rekey">Change the key now</button>
+      </div>
+      <div id="job"></div>
     </div>
-    <div id="job"></div>
-  </div>
+  </section>
 
-  <div class="grid2">
-    <div>
-      <h2>Leak test</h2>
-      <p class="lede">An insider copies a bank's list and tests 20,000 mobile numbers offline, some of them flagged.</p>
-      <div class="box"><button class="main" id="leak">Run the leak test</button><div id="leakout"></div></div>
-    </div>
+  <section id="sec-leak">
+    <h2>Leak test</h2>
+    <p class="lede">An insider copies a bank's list and tests 20,000 phone numbers, 5,000 of them flagged.</p>
+    <div class="box"><button class="main" id="leak">Run the leak test</button><div id="leakout"></div></div>
+  </section>
+
+  <section id="sec-meter" class="split">
     <div>
       <h2>Metering</h2>
-      <p class="lede">Lookups are counted and capped per institution, as Brazil's Pix directory does. A lookup that ends in a real payment gets its token back; bulk testing never pays anyone. An insider at a small co-operative bank tries bulk lookups.</p>
+      <p class="lede">Lookups are capped per institution. Lookups that end in a payment are refunded.</p>
       <div class="box"><button class="main" id="insider">Simulate an insider's bulk lookups</button><div id="insiderout"></div>
-        <div id="metering" style="margin-top:10px"></div></div>
+        <div id="metering" style="margin-top:12px"></div></div>
     </div>
-  </div>
-
-  <h2>History</h2>
-  <div class="box" id="history"></div>
+    <div>
+      <h2>History</h2>
+      <p class="lede">Every list change and how long until every bank switched.</p>
+      <div class="box" id="history"></div>
+    </div>
+  </section>
 </main>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -107,62 +143,59 @@ const strip = (hex) => `<div class="strip" title="${esc(hex)}">${[...Array(32)].
 let topo, ADMIN, busy = false;
 const fmt = (n) => Number(n).toLocaleString("en-IN");
 
+// ?focus=network|correct|leak shows one panel, larger (used by the demo video)
+const FOCUS = new URLSearchParams(location.search).get("focus");
+if (FOCUS && $("#sec-" + FOCUS)) { document.body.classList.add("focus"); $("#sec-" + FOCUS).classList.add("on"); }
+
 async function j(url, opts) { const r = await fetch(url, opts); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 const admin = (url, body) => j(url, {method: "POST", headers: {"content-type": "application/json", "authorization": "Bearer " + ADMIN}, body: JSON.stringify(body || {})});
 
 async function refresh() {
   const h = await j("/health");
-  $("#epoch").textContent = `Key period ${h.epoch}, list version ${h.version}` + (h.identifiers ? ` · ${fmt(h.identifiers)} flagged identifiers` : "");
-  // holders
+  $("#epoch").textContent = `Key period ${h.epoch} · list version ${h.version}` + (h.identifiers ? ` · ${fmt(h.identifiers)} flagged identifiers` : "");
   const hs = await Promise.all(Object.entries(topo.holders).map(async ([id, x]) => {
     try { return [id, x, await j(x.url + "/metrics")]; } catch (e) { return [id, x, null]; }
   }));
   $("#holders").innerHTML = hs.map(([id, x, m]) => {
-    if (!m) return `<div class="box"><h3>${esc(x.name)}</h3><p>Not reachable.</p></div>`;
-    const banks = Object.entries(m.metering).filter(([c]) => c !== "LIST-BUILDER");
-    const served = banks.reduce((a, [, v]) => a + v.allowed, 0);
+    if (!m) return `<div class="box"><h3>${esc(x.name)}</h3><p class="small">Not reachable</p></div>`;
+    const served = Object.entries(m.metering).filter(([c]) => c !== "LIST-BUILDER").reduce((a, [, v]) => a + v.allowed, 0);
+    const seen = m.what_i_saw_last.slice(-3).reverse().map(s => strip(s.element)).join("");
     return `<div class="box"><h3><span><span class="dot ${m.down ? "down" : "up"}"></span>${esc(x.name)}</span>
-        <button data-h="${id}" data-down="${m.down ? 0 : 1}" class="tog">${m.down ? "Bring back" : "Take offline"}</button></h3>
-      <dl class="kv"><dt>Key periods held</dt><dd>${m.epochs.join(", ") || "none"}</dd>
-        <dt>Bank lookups answered</dt><dd>${fmt(served)}</dd>
-        <dt>Time per evaluation</dt><dd>${m.eval_ms_per_element_p50 ? m.eval_ms_per_element_p50.toFixed(3) + " ms incl. proof" : "n/a"}</dd></dl>
-      <div class="seen">Last points received from banks:${m.what_i_saw_last.slice(-3).reverse().map(s => strip(s.element)).join("") || " none yet"}</div></div>`;
+        <button data-h="${id}" data-down="${m.down ? 0 : 1}" class="tog tiny">${m.down ? "Bring back" : "Take offline"}</button></h3>
+      ${seen || '<p class="small">Nothing received yet</p>'}
+      <p class="small">${fmt(served)} bank lookups answered</p></div>`;
   }).join("");
   document.querySelectorAll(".tog").forEach(b => b.onclick = async () => {
     await admin(topo.holders[b.dataset.h].url + "/admin/down", {down: b.dataset.down === "1"}); refresh(); });
   const m1 = hs.find(x => x[2]);
-  // D18: share of a bank's lookups that were followed by a real payment. Honest traffic is mostly paid;
-  // bulk testing never pays anyone. The list builder and the switch are not banks, so they show a dash.
+  // D18: share of a bank's lookups that were followed by a real payment. Bulk testing never pays anyone.
   const paidShare = v => v.allowed ? Math.round(100 * (v.followed_by_payment || 0) / v.allowed) + "%" : "–";
-  if (m1) $("#metering").innerHTML = `<table><tr><th>Client (at ${esc(m1[1].name)})</th><th>Allowance</th><th>Answered</th><th>Refused</th><th>Followed by a payment</th></tr>` +
-    Object.entries(m1[2].metering).filter(([c]) => c !== "UPI-SWITCH").map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${fmt(v.refill_per_sec)}/s</td><td class="num">${fmt(v.allowed)}</td><td class="num">${v.rejected ? `<span class="found-bad">${fmt(v.rejected)}</span>` : 0}</td><td class="num">${c === "LIST-BUILDER" ? "–" : (v.allowed && !(v.followed_by_payment) && v.allowed >= 500 ? `<span class="found-bad">${paidShare(v)}</span>` : paidShare(v))}</td></tr>`).join("") + "</table>";
-  // banks
+  if (m1) $("#metering").innerHTML = `<table><tr><th>At ${esc(m1[1].name)}</th><th>Allowance</th><th>Answered</th><th>Refused</th><th>Paid</th></tr>` +
+    Object.entries(m1[2].metering).filter(([c]) => c !== "UPI-SWITCH").map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${fmt(v.refill_per_sec)}/s</td><td class="num">${fmt(v.allowed)}</td><td class="num">${v.rejected ? `<span class="bad">${fmt(v.rejected)}</span>` : 0}</td><td class="num">${c === "LIST-BUILDER" ? "–" : (v.allowed && !(v.followed_by_payment) && v.allowed >= 500 ? `<span class="bad">${paidShare(v)}</span>` : paidShare(v))}</td></tr>`).join("") + "</table>";
   const bs = await Promise.all(Object.entries(topo.banks).map(async ([id, b]) => {
     try { return [id, b, await j(b.url + "/v1/state")]; } catch (e) { return [id, b, null]; }
   }));
-  $("#banks").innerHTML = bs.map(([id, b, s]) => !s ? `<div class="box"><h3>${esc(b.display)}</h3>Not reachable.</div>` : `
-    <div class="box"><h3><span>${esc(b.display)}</span><a href="${esc(b.url)}/" target="_blank">Open the app</a></h3>
-      <dl class="kv"><dt>Key period / version</dt><dd>${s.epoch} / ${s.version}</dd>
-        <dt>List in memory</dt><dd>${s.bundle ? s.bundle.mb_in_memory + " MB of tokens" : "none: " + esc(s.list_location || "")}</dd>
-        <dt>Readable identifiers held</dt><dd>0</dd>
-        <dt>Downloaded</dt><dd>${s.downloaded ? `${s.downloaded.full_lists} full list${s.downloaded.full_lists === 1 ? "" : "s"} (${(s.downloaded.full_bytes / 1e6).toFixed(1)} MB), ${s.downloaded.change_files} change file${s.downloaded.change_files === 1 ? "" : "s"} (${(s.downloaded.change_bytes / 1e3).toFixed(1)} KB)` : "-"}</dd>
-        <dt>Checks so far</dt><dd>${Object.entries(s.counts).filter(([, v]) => v).map(([k, v]) => `${k.toLowerCase().replace("_", "-")} ${v}`).join(", ") || "none"}</dd>
-        <dt>Last list change</dt><dd>${s.switch_log.length ? esc(s.switch_log[s.switch_log.length - 1].event) : "-"}</dd></dl></div>`).join("");
-  // history
+  $("#banks").innerHTML = bs.map(([id, b, s]) => !s ? `<div class="box"><h3>${esc(b.display)}</h3><p class="small">Not reachable</p></div>` : `
+    <div class="box"><h3><span>${esc(b.display)}</span><a href="${esc(b.url)}/" target="_blank" class="small">Open the app</a></h3>
+      <div class="zero">0</div><div class="zero-l">readable identifiers held</div>
+      <p class="small">${s.bundle ? s.bundle.mb_in_memory + " MB of tokens" : "No list: asks its sponsor bank in India"} · list ${s.epoch}.${s.version}</p></div>`).join("");
   const hist = await j("/v1/history");
-  $("#history").innerHTML = hist.history.length ? `<table><tr><th>When</th><th>Change</th><th>Key period</th><th>Identifiers</th><th>All banks switched after</th></tr>` +
-    hist.history.map(x => `<tr><td>${new Date(x.t * 1000).toLocaleTimeString()}</td><td>${esc(x.kind === "rekey" ? "Key change" : "Correction")}: ${esc(x.note)}</td><td>${x.epoch}.${x.version}</td><td class="num">${fmt(x.identifiers)}</td><td class="num">${x.timings_s.all_banks_switched ?? "?"} s</td></tr>`).join("") + "</table>" : "No changes yet.";
+  $("#history").innerHTML = hist.history.length ? `<table><tr><th>When</th><th>Change</th><th>List</th><th>All banks switched</th></tr>` +
+    hist.history.map(x => `<tr><td>${new Date(x.t * 1000).toLocaleTimeString()}</td><td>${esc(x.kind === "rekey" ? "Key change" : "Correction")}</td><td>${x.epoch}.${x.version}</td><td class="num">${x.timings_s.all_banks_switched ?? "?"} s</td></tr>`).join("") + "</table>" : '<p class="small">No changes yet</p>';
 }
 
 function drawJob(job) {
-  if (job.status === "running") { $("#job").innerHTML = `<p>${esc(job.stage)} ${esc(job.progress || "")}</p>`; return; }
-  if (job.status === "failed") { $("#job").innerHTML = `<p class="found-bad">Failed: ${esc(job.error)}</p>`; return; }
-  const t = job.timings_s, end = Math.max(...Object.values(t).filter(v => v != null));
-  const labels = {tokenised: "tokenised", ceremony_done: "new key made", built: "list built", published: "signed and published", all_banks_switched: "every bank switched", old_keys_deleted: "old key shares deleted"};
-  const marks = Object.entries(t).filter(([k, v]) => k !== "requested" && v != null);
-  $("#job").innerHTML = `<p class="big">${t.all_banks_switched} s<small>${job.kind === "rekey" ? "from asking for a new key to every bank using it" : "from the removal request to every bank no longer matching it"}${job.rows_removed != null ? ` · ${job.rows_removed} identifiers removed` : ""}</small></p>
-    <ol class="steps">${marks.map(([k, v]) => `<li>${labels[k] || k}: ${v} s</li>`).join("")}</ol>
-    <p class="note">For comparison: RBI's final debit-hold directions (27 Nov 2026) give a bank 7 days to decide on a customer's explanation.</p>`;
+  if (job.status === "running") { $("#job").innerHTML = `<p class="small" style="margin-top:14px">${esc(job.stage)} ${esc(job.progress || "")}</p>`; return; }
+  if (job.status === "failed") { $("#job").innerHTML = `<p class="bad">Failed: ${esc(job.error)}</p>`; return; }
+  const t = job.timings_s;
+  const labels = {ceremony_done: "new key", tokenised: "tokenised", built: "list built", published: "signed", all_banks_switched: "banks switched", old_keys_deleted: "old shares deleted"};
+  const marks = Object.entries(t).filter(([k, v]) => k !== "requested" && v != null && labels[k]);
+  const banks = Object.values(topo.banks).map(b => `<span class="done">✓ ${esc(b.display.replace(/\s*\(.*\)/, ""))}</span>`).join("");
+  $("#job").innerHTML = `<div class="result pop">
+    <div class="big">${t.all_banks_switched}<small>s</small></div>
+    <div class="big-l">${job.kind === "rekey" ? "until every bank used the new key" : "until no bank matched it any more"}</div>
+    <div class="banks-done">${banks}</div>
+    <div class="steps">${marks.map(([k, v]) => `<span>${labels[k]} <b>${v} s</b></span>`).join("")}</div></div>`;
 }
 
 async function runJob(path, body) {
@@ -175,7 +208,7 @@ async function runJob(path, body) {
       if (d.status !== "running") break;
       await new Promise(r => setTimeout(r, 300));
     }
-  } catch (e) { $("#job").innerHTML = `<p class="found-bad">${esc(e.message)}</p>`; }
+  } catch (e) { $("#job").innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
   busy = false; document.querySelectorAll("#remove,#rekey").forEach(b => b.disabled = false); refresh();
 }
 
@@ -187,34 +220,34 @@ $("#remove").onclick = () => {
 };
 $("#rekey").onclick = () => runJob("/admin/rekey", {note: "key change"});
 $("#leak").onclick = async () => {
-  $("#leak").disabled = true; $("#leakout").innerHTML = "<p>Testing...</p>";
+  $("#leak").disabled = true; $("#leakout").innerHTML = '<p class="small" style="margin-top:14px">Testing...</p>';
   try {
     const r = await admin("/admin/leak-test");
-    const row = (name, x, good) => x ? `<tr><td>${name}</td><td class="num ${x.found >= x.of * 0.5 ? "found-bad" : "found-good"}">${fmt(x.found)} of ${fmt(x.of)}</td></tr>` : "";
-    $("#leakout").innerHTML = `<table style="margin-top:10px"><tr><th>What the insider has</th><th>Flagged numbers found</th></tr>
-      ${row("A hashed list (SHA-256)", r.A_hashed_list)}
-      ${row("MuleSieve token list only", r.B_bundle_only)}
-      ${row("Token list + one stolen key share", r.C_bundle_plus_one_share)}
-      ${row("Token list + two stolen key shares", r.D_bundle_plus_two_shares)}</table>
-      <p class="note">With a hashed list every flagged number falls out. With MuleSieve's list the few "found" are chance matches in the softer tiers, at the rate those tiers are sized for. Two stolen shares do rebuild the key, which is why the three holders must be separate institutions, and why old shares are deleted after each key change.</p>`;
-  } catch (e) { $("#leakout").innerHTML = `<p class="found-bad">${esc(e.message)}</p>`; }
+    const rows = [["Hashed list (SHA-256)", r.A_hashed_list], ["MuleSieve list", r.B_bundle_only],
+                  ["+ one stolen key share", r.C_bundle_plus_one_share], ["+ two stolen key shares", r.D_bundle_plus_two_shares]].filter(x => x[1]);
+    $("#leakout").innerHTML = `<div class="leak">${rows.map(([name, x]) => {
+      const bad = x.found >= x.of * 0.5, w = Math.min(100, 100 * x.found / x.of);
+      return `<div class="what">${name}</div><div class="bar"><i data-w="${w}" style="width:0;background:${bad ? "var(--stop)" : "var(--clear)"}"></i></div>
+        <div class="n ${bad ? "bad" : "good"}">${fmt(x.found)} <small>found</small></div>`; }).join("")}</div>
+      <details><summary>Why two shares matter</summary><p>With a hashed list every flagged number falls out. MuleSieve's list gives up nothing; any small count is chance matches in the softer tiers, at the rate they are sized for. Two stolen shares rebuild the key, so the three holders must be separate institutions, and old shares are deleted at every key change.</p></details>`;
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll(".bar i").forEach(i => i.style.width = i.dataset.w + "%")));
+  } catch (e) { $("#leakout").innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
   $("#leak").disabled = false;
 };
 $("#insider").onclick = async () => {
   $("#insider").disabled = true;
   try {
     const r = await admin("/admin/insider-test");
-    $("#insiderout").innerHTML = `<p>${esc(r.client)} sent ${fmt(r.lookups_sent)} lookups. Key holder 1 answered ${fmt(r.lookups_answered)}, then refused (try again in ${r.retry_after_s} s).
-      At this bank's allowance of ${fmt(r.allowance_per_sec)} lookups a second, testing every valid mobile number would take about ${fmt(r.days_to_test_all_mobiles_at_this_allowance)} days. Even at the largest bank's allowance it would take ${r.days_for_largest_bank_allowance} days of running flat out, which shows up in the holders' counts.
-      None of these lookups was followed by a payment, so they never got their tokens back. A real customer's lookup almost always ends in a payment, and then the holders refund it (the Pix rule).</p>`;
-  } catch (e) { $("#insiderout").innerHTML = `<p class="found-bad">${esc(e.message)}</p>`; }
+    $("#insiderout").innerHTML = `<p>${esc(r.client)}: ${fmt(r.lookups_answered)} of ${fmt(r.lookups_sent)} lookups answered, then refused.</p>
+      <p class="small">Testing every mobile number at this allowance: about ${fmt(r.days_to_test_all_mobiles_at_this_allowance)} days. At the largest bank's allowance: ${r.days_for_largest_bank_allowance} days, visible in the holders' counts. None of these lookups led to a payment, so none was refunded.</p>`;
+  } catch (e) { $("#insiderout").innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
   $("#insider").disabled = false; refresh();
 };
 
 (async function init() {
   topo = await j("/v1/topology");
   ADMIN = (await j("/demo-admin-secret")).admin;
-  $("#scale").textContent = `Demo deployment on one machine · ${fmt(topo.scale.accounts)} synthetic flagged accounts`;
+  $("#scale").textContent = `Demo on one machine · ${fmt(topo.scale.accounts)} synthetic flagged accounts`;
   await refresh();
   setInterval(() => { if (!busy) refresh().catch(() => {}); }, 2500);
 })();

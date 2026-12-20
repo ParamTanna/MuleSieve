@@ -3,51 +3,51 @@
     "store": "Bloom 1e-02",
     "fpr": 0.01,
     "mb_per_bank": 5.8,
-    "wrongful_per_day_mean": 1355364.427957098,
-    "wrongful_per_day_worst_key": 2935019.020070093,
-    "busiest_wrongly_flagged_payee_per_day": 1793895.0608012986,
+    "wrongful_per_day_mean": 9035762.853047319,
+    "wrongful_per_day_worst_key": 19566793.46713395,
+    "busiest_wrongly_flagged_payee_per_day": 11959300.40534199,
     "innocent_payees_flagged_mean": 100223.5,
-    "false_per_fraud_case": 205.95670949389708
+    "false_per_fraud_case": 1373.0447299593136
   },
   {
     "store": "Bloom 1e-03",
     "fpr": 0.001,
     "mb_per_bank": 8.6,
-    "wrongful_per_day_mean": 112668.11929447096,
-    "wrongful_per_day_worst_key": 185167.25315864815,
-    "busiest_wrongly_flagged_payee_per_day": 77991.27881500956,
+    "wrongful_per_day_mean": 751120.7952964732,
+    "wrongful_per_day_worst_key": 1234448.3543909877,
+    "busiest_wrongly_flagged_payee_per_day": 519941.8587667304,
     "innocent_payees_flagged_mean": 9954.375,
-    "false_per_fraud_case": 17.120675912773482
+    "false_per_fraud_case": 114.13783941848989
   },
   {
     "store": "Bloom 1e-04",
     "fpr": 0.0001,
     "mb_per_bank": 11.5,
-    "wrongful_per_day_mean": 11445.262740496739,
-    "wrongful_per_day_worst_key": 18928.853631705457,
-    "busiest_wrongly_flagged_payee_per_day": 5452.417514077482,
+    "wrongful_per_day_mean": 76301.7516033116,
+    "wrongful_per_day_worst_key": 126192.35754470303,
+    "busiest_wrongly_flagged_payee_per_day": 36349.45009384988,
     "innocent_payees_flagged_mean": 1006.0,
-    "false_per_fraud_case": 1.7391843881271065
+    "false_per_fraud_case": 11.594562587514044
   },
   {
     "store": "Bloom 1e-05",
     "fpr": 1e-05,
     "mb_per_bank": 14.4,
-    "wrongful_per_day_mean": 1150.8162735835763,
-    "wrongful_per_day_worst_key": 2095.248952794054,
-    "busiest_wrongly_flagged_payee_per_day": 1244.460974895143,
+    "wrongful_per_day_mean": 7672.108490557175,
+    "wrongful_per_day_worst_key": 13968.326351960353,
+    "busiest_wrongly_flagged_payee_per_day": 8296.406499300952,
     "innocent_payees_flagged_mean": 100.625,
-    "false_per_fraud_case": 0.1748742464021671
+    "false_per_fraud_case": 1.1658283093477806
   },
   {
     "store": "Bloom 1e-06",
     "fpr": 1e-06,
     "mb_per_bank": 17.3,
-    "wrongful_per_day_mean": 136.0307368397559,
-    "wrongful_per_day_worst_key": 665.8164099770618,
-    "busiest_wrongly_flagged_payee_per_day": 608.1056344577959,
+    "wrongful_per_day_mean": 906.8715789317059,
+    "wrongful_per_day_worst_key": 4438.776066513746,
+    "busiest_wrongly_flagged_payee_per_day": 4054.037563051972,
     "innocent_payees_flagged_mean": 9.625,
-    "false_per_fraud_case": 0.020670782242510784
+    "false_per_fraud_case": 0.1378052149500719
   },
   {
     "store": "Exact 64-bit tokens",

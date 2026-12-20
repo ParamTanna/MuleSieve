@@ -70,9 +70,9 @@ def slot_bytes(expanded: bytes, slot: int) -> bytes:
 # Sizing rule (notebook 04): set the false-positive rate from fraud volume
 # --------------------------------------------------------------------------
 
-def tier_fpr(false_per_real_case: float, real_cases_per_day: float, lookups_per_day: float) -> float:
-    """f_tier = (false alarms accepted per real case) x (real cases/day) / (lookups/day)."""
-    return false_per_real_case * real_cases_per_day / lookups_per_day
+def tier_fpr(false_per_real_case: float, real_cases_per_day: float, screenings_per_day: float) -> float:
+    """f_tier = (false alarms accepted per real case) x (real cases/day) / (payments checked/day)."""
+    return false_per_real_case * real_cases_per_day / screenings_per_day
 
 
 def _is_prime(x: int) -> bool:
@@ -130,8 +130,8 @@ class ExactSet:
     """Sorted 64-bit tokens with a reason code for each (8 + 1 bytes per entry).
 
     Why 64 bits: a random 64-bit value hits a set of n tokens with probability
-    n / 2^64. For n = 19 lakh confirmed identifiers and 12.3 crore lookups a day
-    that is about one wrongful stop in 2,000 years, so 'Confirmed' can safely
+    n / 2^64. For n = 19 lakh confirmed identifiers and 82 crore payments a day
+    that is about one wrongful stop in 30 years across all of UPI, so 'Confirmed' can safely
     stop a payment. A Python set of ints would need about 10 times the memory.
     """
     keys: np.ndarray          # uint64, sorted

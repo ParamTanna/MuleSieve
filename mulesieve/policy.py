@@ -37,8 +37,10 @@ COOLING_OFF_MINUTES = 60
 # How many wrongful alarms we accept per real fraud case, per tier (notebook 04)
 FALSE_PER_REAL_CASE = {"suspected": 1 / 100, "reported": 1 / 10}
 
-# National traffic model (notebook 03; assumptions stated there)
-LOOKUPS_PER_DAY = 123_241_935           # 82.2 crore UPI payments/day x 15% to a new payee
+# National traffic. Every payment is checked against the list, including payments
+# to cached payees (the cache saves the key-holder round trip, not the list check),
+# so the filters are sized for every UPI payment. No assumption about repeat payees.
+SCREENINGS_PER_DAY = 821_612_903        # 25.47 bn UPI payments in Oct 2026 (NPCI) / 31 days
 REAL_CASES_PER_DAY = 6_580.8            # 24.02 lakh NCRP financial-fraud complaints in 2025 / 365
 
 
@@ -50,6 +52,8 @@ class Source:
     who: str                  # who flagged it, in plain words
     customer_reason: str      # shown to the payer
     review_route: str
+    short: str = ""           # one line for the first screen; the full reason is one tap away
+    who_short: str = ""
 
 
 REVIEW_BANK = ("If you think this is wrong, ask your bank to review it from the Help section of "
@@ -63,32 +67,32 @@ SOURCES: dict[int, Source] = {s.code: s for s in [
            "This UPI ID / account is linked to a cybercrime complaint registered on the National "
            "Cybercrime Reporting Portal and is listed in I4C's Suspect Registry as an account that "
            "received money from fraud victims.",
-           REVIEW_BANK),
+           REVIEW_BANK, 'Linked to a registered cybercrime complaint', 'I4C'),
     Source(2, "fri_very_high", "confirmed",
            "the Department of Telecommunications (DoT)",
            "This mobile number is graded 'Very High' risk of financial fraud by DoT's Financial "
            "Fraud Risk Indicator.",
-           REVIEW_BANK),
+           REVIEW_BANK, "Mobile number graded 'Very High' fraud risk", 'DoT'),
     Source(3, "bank_suspected", "suspected",
            "the payee's own bank",
            "The bank that holds this account has flagged it as a suspected mule account: an account "
            "that receives money from many people and quickly moves it out.",
-           REVIEW_BANK),
+           REVIEW_BANK, 'Suspected mule account, flagged by its own bank', "the payee's bank"),
     Source(4, "fri_high", "suspected",
            "the Department of Telecommunications (DoT)",
            "This mobile number is graded 'High' risk of financial fraud by DoT's Financial Fraud "
            "Risk Indicator.",
-           REVIEW_BANK),
+           REVIEW_BANK, "Mobile number graded 'High' fraud risk", 'DoT'),
     Source(5, "registry_reported", "reported",
            "a fraud report shared with banks",
            "This UPI ID has been reported in connection with suspected fraud. The report has not yet "
            "been linked to a registered complaint.",
-           REVIEW_BANK),
+           REVIEW_BANK, 'Reported for fraud, not yet confirmed', 'a shared fraud report'),
     Source(6, "fri_medium", "reported",
            "the Department of Telecommunications (DoT)",
            "This mobile number is graded 'Medium' risk of financial fraud by DoT's Financial Fraud "
            "Risk Indicator.",
-           REVIEW_BANK),
+           REVIEW_BANK, "Mobile number graded 'Medium' fraud risk", 'DoT'),
 ]}
 
 TIER_SOURCES = {t: [s.code for s in SOURCES.values() if s.tier == t]
@@ -111,12 +115,14 @@ def customer_message(decision: str, source_code: int | None, payee_display: str)
                 "body": "We could not complete the fraud check just now. The payment can go ahead; "
                         "be careful if someone is rushing you to pay."}
     src = SOURCES[source_code]
+    extra = {"short": src.short, "who_short": src.who_short}
     if decision == STOP:
         return {
             "title": "Payment stopped: payee linked to fraud",
             "body": f"We have not sent this payment. {src.customer_reason} "
                     f"Flagged by: {src.who}. {SCAM_PATTERNS}",
             "next": f"{REPORT} {src.review_route}",
+            **extra,
         }
     if decision == COOLING_OFF:
         return {
@@ -126,6 +132,7 @@ def customer_message(decision: str, source_code: int | None, payee_display: str)
                     f"with someone you trust, that you know who {payee_display} really is. "
                     f"{SCAM_PATTERNS}",
             "next": f"You can cancel at any time before it is sent. {REPORT}",
+            **extra,
         }
     if decision == WARN:
         return {
@@ -136,5 +143,6 @@ def customer_message(decision: str, source_code: int | None, payee_display: str)
             "next": "Pay only if you know this person or business and you started this payment "
                     "yourself.",
             "confirm": "I have read this warning and still want to pay",
+            **extra,
         }
     raise ValueError(decision)

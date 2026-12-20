@@ -23,7 +23,7 @@ from . import synth
 from .bundle import TierIndex
 from .client import bulk_tokenise
 from .filters import BloomFilter, ExactSet, slot_bytes, tier_fpr, to_u64
-from .policy import (FALSE_PER_REAL_CASE, LOOKUPS_PER_DAY, REAL_CASES_PER_DAY, SOURCES,
+from .policy import (FALSE_PER_REAL_CASE, SCREENINGS_PER_DAY, REAL_CASES_PER_DAY, SOURCES,
                      TIER_SOURCES)
 
 BLOOM_SLOT = {code: i for i, code in enumerate(TIER_SOURCES["suspected"] + TIER_SOURCES["reported"])}
@@ -185,7 +185,7 @@ def apply_correction(prev: TierIndex, src: np.ndarray, removed_src: np.ndarray, 
 
 
 def build_index(epoch: int, src: np.ndarray, rec: np.ndarray, pop: np.ndarray,
-                lookups_per_day: float = LOOKUPS_PER_DAY,
+                screenings_per_day: float = SCREENINGS_PER_DAY,
                 cases_per_day: float = REAL_CASES_PER_DAY) -> tuple[TierIndex, dict]:
     stats: dict = {"identifiers": int(len(src)), "by_source": {}}
     # Confirmed: exact 64-bit tokens with reason codes
@@ -193,7 +193,7 @@ def build_index(epoch: int, src: np.ndarray, rec: np.ndarray, pop: np.ndarray,
     confirmed = ExactSet.build(rec[conf_mask, 0:8], src[conf_mask])
     blooms, slots = {}, {}
     for tier in ("suspected", "reported"):
-        f_tier = tier_fpr(FALSE_PER_REAL_CASE[tier], cases_per_day, lookups_per_day)
+        f_tier = tier_fpr(FALSE_PER_REAL_CASE[tier], cases_per_day, screenings_per_day)
         codes = TIER_SOURCES[tier]
         f_sub = f_tier / len(codes)          # keep the tier's total rate at f_tier
         for code in codes:
@@ -220,6 +220,6 @@ def build_index(epoch: int, src: np.ndarray, rec: np.ndarray, pop: np.ndarray,
         "mb_confirmed": round(confirmed.nbytes / 1e6, 3),
         "mb_total": round(idx.nbytes / 1e6, 3),
     })
-    idx.header.update({"stats": stats, "lookups_per_day": lookups_per_day,
+    idx.header.update({"stats": stats, "screenings_per_day": screenings_per_day,
                        "real_cases_per_day": cases_per_day})
     return idx, stats

@@ -67,8 +67,9 @@ def make_config(state: Path, accounts: int, popular: int, host: str = "127.0.0.1
                             "sponsor": {"bank": "DEMO-BANK-A", "partner_key": keys["sg_partner"]}},
         },
         # Institution-level allowances at the key holders (token buckets).
-        # A large bank: ~25% of the assumed national peak of 3,600 new-payee lookups/s,
-        # with 2x headroom -> 2,000/s, burst of one minute.
+        # In a real deployment each bank's allowance is set from its own lookup traffic,
+        # which the holders count. Demo values: a large bank 2,000/s with a one-minute
+        # burst; a small co-operative bank 20/s.
         "clients": {
             keys["builder"]: {"id": "LIST-BUILDER", "role": "builder", "capacity": 5_000_000, "refill_per_sec": 500_000},
             keys["bank_a"]: {"id": "DEMO-BANK-A", "role": "bank", "capacity": 120_000, "refill_per_sec": 2_000},
