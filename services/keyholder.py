@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import json
 import os
 import random
@@ -94,7 +95,7 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         S["audit"].append({"t": round(time.time(), 3), "event": event, **kw})
 
     def require(req: Request, secret: str):
-        if req.headers.get("authorization") != f"Bearer {secret}":
+        if not hmac.compare_digest(req.headers.get("authorization", ""), f"Bearer {secret}"):
             raise HTTPException(401, "unauthorised")
 
     # ------------------------------------------------------------ key ceremony

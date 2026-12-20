@@ -1,7 +1,7 @@
 """End-to-end test of the running system: 3 key holders, list builder, 2 banks.
 
-Starts every service as a real process on ports 9100.. (so it does not clash
-with a demo on 8100..), builds a small synthetic list, and checks:
+Starts every service as a real process on a free block of ports from 9100 up (so it
+does not clash with a demo on 8100.., or with another test run), builds a small synthetic list, and checks:
 
   - every demo payee gets the right decision, by UPI ID and by mobile number;
   - the key holders never receive the identifier or the token;
@@ -15,7 +15,7 @@ with a demo on 8100..), builds a small synthetic list, and checks:
     the payment switch can report payments (D18);
   - the cross-border firm screens through its Indian sponsor bank and holds no list (D19).
 
-Takes about a minute.  Run:  python -m pytest tests/test_system.py -v
+Takes about three minutes.  Run:  python -m pytest tests/test_system.py -v
 """
 from __future__ import annotations
 
@@ -34,7 +34,23 @@ from fastapi import FastAPI, Response
 from demo.run_local import make_config, rebuild, start, stop, wait_ok
 from mulesieve.identifiers import encode
 
-PORT = 9100
+def _free_port_base() -> int:
+    """First base port whose whole block (builder, holders, banks, fake builder) is free,
+    so a demo or a second test run on the usual ports does not make this test fail."""
+    import socket
+    for base in range(9100, 20000, 400):
+        offsets = (0, 1, 2, 3, 50, 101, 201)
+        try:
+            for off in offsets:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    s.bind(("127.0.0.1", base + off))
+            return base
+        except OSError:
+            continue
+    raise RuntimeError("no free block of local ports for the system test")
+
+
+PORT = _free_port_base()
 EXPECTED = {
     # (kind, value): decision
     ("vpa", "kirana.sharma@okdemo"): "CLEAR",

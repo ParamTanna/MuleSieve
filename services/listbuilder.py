@@ -32,6 +32,7 @@ Run:  python -m services.listbuilder
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 import threading
@@ -108,7 +109,7 @@ def build_app(cfg: dict) -> FastAPI:
     hdr = {"authorization": f"Bearer {admin}"}
 
     def require(req: Request):
-        if req.headers.get("authorization") != f"Bearer {admin}":
+        if not hmac.compare_digest(req.headers.get("authorization", ""), f"Bearer {admin}"):
             raise HTTPException(401, "unauthorised")
 
     def executor() -> ProcessPoolExecutor:

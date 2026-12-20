@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import random
 import secrets
 import time
@@ -166,7 +167,7 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
             S["switch_log"].append({"t": time.time(), "event":
                                     f"REJECTED older list {m['epoch']}.{m.get('version', 1)}"})
             return
-        idx =await asyncio.to_thread(TierIndex.from_bytes, data)
+        idx = await asyncio.to_thread(TierIndex.from_bytes, data)
         pubs = {int(k): bytes.fromhex(v) for k, v in m["public_shares"].items()}
         # Swap everything at once, so lookups never mix epochs
         new_key = m["epoch"] != S["epoch"]
@@ -181,12 +182,17 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
                                 "bundle_mb": round(len(data) / 1e6, 3)})
 
     async def sync_loop():
+        last_err = None
         async with httpx.AsyncClient(timeout=30) as http:
             while True:
                 try:
                     await sync_once(http)
-                except Exception:
-                    pass
+                    last_err = None
+                except Exception as e:      # builder unreachable or a bad download: keep the current list, retry
+                    err = f"sync failed: {type(e).__name__}: {e}"
+                    if err != last_err:     # log each new failure once, so retries do not flood the log
+                        S["switch_log"].append({"t": time.time(), "event": err})
+                    last_err = err
                 try:
                     await asyncio.wait_for(refresh_now.wait(), timeout=cfg.get("poll_s", 5))
                 except asyncio.TimeoutError:
@@ -435,7 +441,7 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
     @app.post("/admin/net-delay")
     async def bank_net_delay(req: Request):
         """Bench only: modelled round trip for a partner's lookups (bench/bench_network.py)."""
-        if req.headers.get("authorization") != f"Bearer {cfg['admin_secret']}":
+        if not hmac.compare_digest(req.headers.get("authorization", ""), f"Bearer {cfg['admin_secret']}"):
             raise HTTPException(401, "unauthorised")
         body = orjson.loads(await req.body() or b"{}")
         S_partner["net_delay"] = {"rtt_ms": {k: float(v) for k, v in body.get("rtt_ms", {}).items()},
