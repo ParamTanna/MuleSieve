@@ -223,13 +223,13 @@ $("#leak").onclick = async () => {
   $("#leak").disabled = true; $("#leakout").innerHTML = '<p class="small" style="margin-top:14px">Testing...</p>';
   try {
     const r = await admin("/admin/leak-test");
-    const rows = [["Hashed list (SHA-256)", r.A_hashed_list], ["MuleSieve list", r.B_bundle_only],
-                  ["+ one stolen key share", r.C_bundle_plus_one_share], ["+ two stolen key shares", r.D_bundle_plus_two_shares]].filter(x => x[1]);
+    const rows = [["Stolen hashed list (SHA-256)", r.A_hashed_list], ["Stolen MuleSieve list", r.B_bundle_only],
+                  ["List + 1 of 3 key shares", r.C_bundle_plus_one_share], ["List + 2 of 3 key shares", r.D_bundle_plus_two_shares]].filter(x => x[1]);
     $("#leakout").innerHTML = `<div class="leak">${rows.map(([name, x]) => {
       const bad = x.found >= x.of * 0.5, w = Math.min(100, 100 * x.found / x.of);
       return `<div class="what">${name}</div><div class="bar"><i data-w="${w}" style="width:0;background:${bad ? "var(--stop)" : "var(--clear)"}"></i></div>
         <div class="n ${bad ? "bad" : "good"}">${fmt(x.found)} <small>found</small></div>`; }).join("")}</div>
-      <details><summary>Why two shares matter</summary><p>With a hashed list every flagged number falls out. MuleSieve's list gives up nothing; any small count is chance matches in the softer tiers, at the rate they are sized for. Two stolen shares rebuild the key, so the three holders must be separate institutions, and old shares are deleted at every key change.</p></details>`;
+      <details><summary>Why two shares matter</summary><p>With a hashed list every flagged number falls out. MuleSieve's list gives up nothing: without two key shares the attacker's tokens are random numbers. A random number can still trip a warning filter by chance (about once in 10 lakh tries, the rate those filters are sized for), but such a match points at no one, so it is not counted as found. Two stolen shares rebuild the key, so the three holders must be separate institutions, and old shares are deleted at every key change.</p></details>`;
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll(".bar i").forEach(i => i.style.width = i.dataset.w + "%")));
   } catch (e) { $("#leakout").innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
   $("#leak").disabled = false;

@@ -31,6 +31,7 @@ _ap = argparse.ArgumentParser()
 _ap.add_argument("--state", default=str(ROOT / "demo_state"))
 _ap.add_argument("--reset", action="store_true", help="re-flag the shopkeeper and change the key first")
 _ap.add_argument("--voice", default=None, help="folder with 01.mp3 ... 14.mp3, one per caption line")
+_ap.add_argument("--only", default=None, help="comma-separated scene names to record, e.g. 5_leak")
 _ap.add_argument("--out", default=None, help="output file (default demo_video/MuleSieve_demo.mp4)")
 ARGS = _ap.parse_args()
 CFG = json.loads((Path(ARGS.state) / "config.json").read_text())
@@ -255,6 +256,8 @@ def duration(path) -> float:
 async def main():
     if ARGS.voice:
         for n in LINES:
+            if ARGS.only and not (Path(ARGS.voice) / f"{n:02d}.mp3").exists():
+                continue
             f = Path(ARGS.voice) / f"{n:02d}.mp3"
             if not f.exists():
                 raise SystemExit(f"missing voice file {f}")
@@ -269,6 +272,8 @@ async def main():
         parts = []
         for name, fn in [("1_stop", s_stop), ("2_cool", s_cool), ("3_correct", s_correct),
                          ("4_clear", s_clear), ("5_leak", s_leak)]:
+            if ARGS.only and name not in ARGS.only.split(","):
+                continue
             vid, keep, lines = await scene(browser, name, fn)
             parts.append((name, vid, keep, lines))
             print("recorded", name, flush=True)
