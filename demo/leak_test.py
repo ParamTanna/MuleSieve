@@ -15,7 +15,10 @@ candidate numbers offline. We measure four cases on the same candidates:
      is why the three holders must be separate institutions.
 
 Candidates: all flagged mobile numbers from the first chunks of the list,
-mixed with random valid numbers. In reality the attacker would try all ~4 x
+mixed with random valid numbers that are not on the list. (About 35 lakh of the
+4 x 10^9 valid numbers are flagged, so a few random numbers land on the list by
+chance; those are removed from the random sample so that every match among
+them is a real false positive.) In reality the attacker would try all ~4 x
 10^9 valid numbers; the outcome per number is the same.
 
 Run on its own:  python -m demo.leak_test
@@ -43,6 +46,17 @@ def _flagged_mobiles(seed: int, n_accounts: int, want: int) -> list[bytes]:
     return out[:want]
 
 
+def _all_flagged_mobiles(seed: int, n_accounts: int) -> set[bytes]:
+    from mulesieve.builder import Scale
+    n_fri = Scale(accounts=n_accounts, seed=seed).fri
+    out = set()
+    for c in range(synth.n_chunks(n_accounts)):
+        out.update(x for x, _ in synth.account_chunk(seed, c, n_accounts) if x.startswith(b"mob:"))
+    for c in range(synth.n_chunks(n_fri)):
+        out.update(x for x, _ in synth.fri_chunk(seed, c, n_fri))
+    return out
+
+
 def _score(idx: TierIndex, tokens: list[bytes], truth: int) -> dict:
     """The first `truth` candidates are the flagged numbers. 'found' counts flagged
     numbers the attacker correctly picks out. 'wrong_guesses' counts unflagged numbers
@@ -59,9 +73,12 @@ def run_leak_test(cfg: dict, bundle: bytes, manifest: dict, n_candidates: int = 
     seed, n_acc = cfg["scale"]["seed"], cfg["scale"]["accounts"]
     n_flagged = n_candidates // 4
     flagged = _flagged_mobiles(seed, n_acc, n_flagged)
+    on_list = _all_flagged_mobiles(seed, n_acc)
     rng = np.random.default_rng(7)
+    n_rand = n_candidates - len(flagged)
     randoms = [f"mob:{a}{b:09d}".encode() for a, b in
-               zip(rng.integers(6, 10, n_candidates - len(flagged)), rng.integers(0, 10**9, n_candidates - len(flagged)))]
+               zip(rng.integers(6, 10, 2 * n_rand), rng.integers(0, 10**9, 2 * n_rand))]
+    randoms = [x for x in randoms if x not in on_list][:n_rand]      # truly unflagged
     candidates = flagged + randoms
     truth = len(flagged)
     res = {"candidates": len(candidates), "flagged_among_candidates": truth, "epoch": epoch}

@@ -352,6 +352,13 @@ def test_refund_cannot_exceed_what_was_spent(holder):
     r = holder.post("/v1/payment-sent", headers={"authorization": f"Bearer {KEYS['switch']}"},
                     json={"refs": [x["ref"] for x in refs]})
     assert r.json()["refunded"] == 3
+    # A bulk request of 500 points tagged with ONE reference: one real payment
+    # refunds at most one payee's worth of points (2), not the whole bulk request.
+    ref = os.urandom(16).hex()
+    assert evaluate(holder, "bank", B * 500, refs=[{"ref": ref, "n": 500}]).status_code == 200
+    r = holder.post("/v1/payment-sent", headers={"authorization": f"Bearer {KEYS['switch']}"},
+                    json={"refs": [ref]})
+    assert r.json()["refunded"] == 2
 
 
 def test_a_payment_refunds_its_lookup_once(holder):

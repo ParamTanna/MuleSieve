@@ -7,9 +7,10 @@ Three kinds of check:
   derive  the number is recomputed from its inputs (world_params.json, the timing of
           one operation, the sizing formula) and must match the results file;
   sum     a total must equal the sum of its parts in the same file;
-  text    the README must print the number the results file holds.
+  text    the README, SECURITY.md or DECISIONS.md must print the number, formatted
+          from the results file (or, for metering, from the demo's allowances).
 
-It reads only results/*.json and README.md, runs in about a second, and exits with an
+It reads only results/*.json, the docs and demo/run_local.py's allowances, runs in about a second, and exits with an
 error if any check fails. It runs in CI on every push. It does not re-run the
 measurements themselves: those need the laptop and hours (README section 6).
 """
@@ -22,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "results"
-README = (ROOT / "README.md").read_text(encoding="utf-8")
+DOCS = {name: (ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "SECURITY.md", "DECISIONS.md", "DESIGN.md")}
+README = DOCS["README.md"]
 
 
 def load(name: str) -> dict:
@@ -47,10 +49,10 @@ def fmt_in(x: float) -> str:
 rows: list[tuple[str, str, str, bool]] = []
 
 
-def check(kind: str, what: str, got, want, rel: float = 0.0):
+def check(kind: str, what: str, got, want, rel: float = 0.0, doc: str = "README.md"):
     if isinstance(want, str):
-        ok = want in README
-        rows.append((kind, what, f'README has "{want}"', ok))
+        ok = want in DOCS[doc]
+        rows.append((kind, what, f'{doc} has "{want}"', ok))
         return
     ok = math.isclose(got, want, rel_tol=rel, abs_tol=0 if rel else 1e-12)
     rows.append((kind, what, f"{got:.6g} vs {want:.6g}" + (f" (tolerance {rel:.1%})" if rel else ""), ok))
@@ -100,8 +102,10 @@ check("text", "77 MB printed", None, f"{plan['all_exact_mb']:.0f} MB")
 at_01 = next(r for r in ww if r["fpr"] == 0.001)
 check("derive", "114 wrongful warnings per real fraud at 0.1%", at_01["wrongful_per_day_mean"] / fraud_day,
       at_01["false_per_fraud_case"], 1e-9)
-check("text", "114 printed", None, "114 for every real fraud" if "114 for every real fraud" in README else "114")
-check("text", "7,51,121 wrongful warnings a day at 0.1% printed", None, fmt_in(at_01["wrongful_per_day_mean"]))
+check("text", "the 0.1% row of the table in 4.2 (MB, mean, worst key, busiest payee, per real fraud)", None,
+      f"| Bloom filter, 0.1% | {at_01['mb_per_bank']} | {fmt_in(at_01['wrongful_per_day_mean'])} | "
+      f"{fmt_in(at_01['wrongful_per_day_worst_key'])} | {fmt_in(at_01['busiest_wrongly_flagged_payee_per_day'])} | "
+      f"{at_01['false_per_fraud_case']:.0f} |")
 check("derive", "0.1% simulated vs closed form (rate x payments), within 15%", at_01["wrongful_per_day_mean"],
       0.001 * checks_day, 0.15)
 
@@ -132,8 +136,8 @@ check("text", "holder offline median 5.7 ms printed", None, f"median {h2['p50_ms
 
 tl = nat["first_build_is_a_key_change"]
 rate = tl["identifiers"] / tl["timings_s"]["tokenised"]
-check("text", "national tokenising time printed (1 h 40 min)", None, "1 hour 40 minutes")
-check("derive", "1 h 40 min = tokenising seconds / 60", tl["timings_s"]["tokenised"] / 60, 100.4, 0.01)
+mins = round(tl["timings_s"]["tokenised"] / 60)
+check("text", "national tokenising time printed, from its seconds", None, f"{mins // 60} hour {mins % 60} minutes")
 check("text", "average tokenising rate printed", None, f"about {fmt_in(round(rate, -1))} a second on average")
 check("text", "99,44,814 identifiers printed", None, fmt_in(tl["identifiers"]))
 
@@ -172,6 +176,35 @@ check("text", "busiest wrongly flagged payee with exception list printed", None,
       f"| {fmt_in(B['busiest_wrongly_flagged_payee_per_day (worst)'])} |")
 check("text", "set-up C innocent payees ever flagged printed", None, fmt_in(C["innocent_payees_ever_flagged"]))
 check("text", "set-up C cleared within a week printed", None, f"{C['share_cleared_within_a_week']:.1%}")
+
+# ---------------------------------------------------------------- metering (D12, SECURITY.md P2)
+import re
+cfg_src = (ROOT / "demo" / "run_local.py").read_text(encoding="utf-8")
+m = re.search(r'"DEMO-COOP-BANK-B", "role": "bank", "capacity": ([\d_]+), "refill_per_sec": ([\d_]+)', cfg_src)
+burst, refill = int(m[1].replace("_", "")), int(m[2].replace("_", ""))
+one_holder_days = 4e9 / refill / 86400
+three_pairs_days = 4e9 / (1.5 * refill) / 86400
+check("derive", "small bank: 4 x 10^9 numbers at one holder's refill, in days", one_holder_days, 2315, 0.001)
+check("derive", "small bank: spread over three pairs of holders (1.5 x), in days", three_pairs_days, 1543, 0.001)
+check("text", "1.5 x burst printed in README", None, f"{fmt_in(1.5 * burst)} up front")
+check("text", "1,543 days printed in README", None, f"about {fmt_in(three_pairs_days)} days")
+check("text", "1,543 days printed in SECURITY.md", None, f"about {fmt_in(three_pairs_days)} days", doc="SECURITY.md")
+check("text", "2,315 days printed in SECURITY.md", None, f"about {fmt_in(one_holder_days)} days", doc="SECURITY.md")
+check("text", "6.3 years printed in DECISIONS.md", None, f"about {one_holder_days / 365:.1f} years", doc="DECISIONS.md")
+check("text", "1,543 days printed in DECISIONS.md", None, f"({fmt_in(three_pairs_days)} days)", doc="DECISIONS.md")
+
+# ---------------------------------------------------------------- leak test, in SECURITY.md and DECISIONS.md
+check("text", "leak test 5,000 flagged among 20,000 in DECISIONS.md", None,
+      f"{leak['B_bundle_only']['of']:,} of which are flagged", doc="DECISIONS.md")
+check("text", "two shares find every flagged number, in SECURITY.md", None,
+      f"with two shares all {leak['D_bundle_plus_two_shares']['of']:,}", doc="SECURITY.md")
+extra = leak["D_bundle_plus_two_shares"]["found"] - leak["D_bundle_plus_two_shares"]["of"]
+check("text", "the extra two-share finds, in SECURITY.md", None, f"plus {extra} of the 15,000", doc="SECURITY.md")
+check("text", "the extra two-share finds, in README", None, f"plus {extra} of the 15,000")
+
+# ---------------------------------------------------------------- tier rates in DESIGN.md and SECURITY.md
+check("text", "Hold and Warn rates in SECURITY.md", None, f"`{f_cool:.0e}` for Hold, `{f_warn:.0e}` for Warn".replace("e-0", "e-"),
+      doc="SECURITY.md")
 
 # ---------------------------------------------------------------- report
 w = max(len(r[1]) for r in rows)

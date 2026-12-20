@@ -76,6 +76,7 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         "refs": OrderedDict(),
     }
     REF_TTL_S, REF_MAX = 2 * 3600, 500_000
+    MAX_POINTS_PER_PAYEE = 2   # a VPA plus the mobile behind it, or a mobile plus its VPA
     lock = threading.Lock()
 
     # ---------------------------------------------------------- persistence
@@ -234,11 +235,13 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
         ms = (time.perf_counter() - t0) * 1e3
         now = time.time()
         # D18: remember which lookups may later be paid. The bank says how many points
-        # each reference covers; never credit more than this request actually spent,
-        # or one real payment could refund a large made-up count.
+        # each reference covers. One reference is one payee, and a payee has at most
+        # MAX_POINTS_PER_PAYEE identifiers (services/bank.py, payee_identifiers), so never
+        # credit more than that per reference, nor more than this request spent in all.
+        # Otherwise one real payment could refund a whole bulk request.
         budget = len(elements)
         for item in body.get("refs") or []:
-            n = max(0, min(int(item.get("n", 0)), budget))
+            n = max(0, min(int(item.get("n", 0)), MAX_POINTS_PER_PAYEE, budget))
             if n:
                 budget -= n
                 S["refs"][str(item["ref"])[:64]] = (client["id"], now, n)
