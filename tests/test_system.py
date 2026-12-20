@@ -310,3 +310,15 @@ def test_leak(system):
     assert r["B_bundle_only"]["found"] <= 2                 # expected about 0.2 at the soft tiers' rates
     assert r["C_bundle_plus_one_share"]["found"] <= 2
     assert r["D_bundle_plus_two_shares"]["found"] >= truth
+
+
+def test_account_and_ifsc_payee_is_screened(system):
+    """A bank transfer typed as IFSC:account is screened like a UPI ID or a mobile number."""
+    bank = system["banks"]["DEMO-BANK-A"]["url"]
+    r = httpx.post(bank + "/v1/resolve", json={"payee": "DEMO0PAY001 : 5010 0012 3456 78", "payer": "acc-test"},
+                   timeout=10).json()
+    assert r["decision"] == "STOP"
+    assert r["trace"]["identifiers"] == ["acc:DEMO0PAY001:50100012345678"]
+    r = httpx.post(bank + "/v1/resolve", json={"payee": "DEMO0PAY001:11112222333", "payer": "acc-test"},
+                   timeout=10).json()
+    assert r["decision"] == "CLEAR"

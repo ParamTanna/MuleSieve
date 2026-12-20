@@ -84,6 +84,8 @@ def directory() -> dict[str, dict]:
         if vpa:
             d[vpa] = entry
         d[mob] = entry
+        if vpa in DEMO_ACCOUNTS:
+            d[DEMO_ACCOUNTS[vpa]] = entry
     return d
 
 

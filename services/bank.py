@@ -41,7 +41,7 @@ from mulesieve import config as cfgmod
 from mulesieve import synth
 from mulesieve.bundle import BundleRejected, TierIndex, apply_delta, verify_manifest, verify_manifest_and_bundle
 from mulesieve.client import ScreeningClient
-from mulesieve.identifiers import encode, mobile_from_vpa, normalise_mobile, normalise_vpa
+from mulesieve.identifiers import encode, mobile_from_vpa, normalise_account, normalise_mobile, normalise_vpa
 from mulesieve.metering import Meter
 from mulesieve.policy import (CLEAR, COOLING_OFF, COOLING_OFF_MINUTES, SEVERITY, STOP, UNSCREENED, WARN,
                               SOURCES, customer_message)
@@ -264,6 +264,11 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
 
     def payee_identifiers(raw: str) -> tuple[list[tuple[str, str]], dict]:
         raw = raw.strip()
+        if ":" in raw:                              # bank transfer: IFSC:account (IMPS/NEFT style)
+            ifsc, _, acct = raw.partition(":")
+            acc = normalise_account(ifsc, acct)
+            entry = directory.get(acc, {"name": None, "vpa": None, "mobile": None})
+            return [("acc", acc)], {**entry, "vpa": None, "mobile": None}
         if "@" in raw:
             vpa = normalise_vpa(raw)
             entry = directory.get(vpa, {"name": None, "vpa": vpa, "mobile": None})
