@@ -247,6 +247,7 @@
     "D_bundle_plus_two_shares": {
       "found": 5022,
       "of": 5000,
+      "note": "added 21 Dec 2026: this run counted every match as found, so 5022 = all 5000 flagged numbers plus 22 innocent numbers matched by chance by the Bloom filters (their expected false positives). demo/leak_test.py now reports those separately as wrong_guesses (commit f6df112).",
       "seconds": 15.272,
       "what_it_means": "two holders together can rebuild the key; this is why they must be separate institutions"
     },
