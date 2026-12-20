@@ -1,4 +1,5 @@
-# Running system (mulesieve/, services/, demo/). Tested with Python 3.13.1 on Windows 11.
+# Running system (mulesieve/, services/, demo/). Python 3.13; tested on Windows 11 (3.13.1),
+# and the unit tests run on Ubuntu in GitHub Actions.
 rbcl==1.1.2            # libsodium bindings: ristretto255 for the OPRF
 cryptography==46.0.7   # Ed25519 signatures on the list manifest
 numpy==2.5.5           # token arrays and Bloom filters
@@ -7,3 +8,7 @@ uvicorn==0.40.0
 httpx==0.28.1
 orjson==3.11.8
 pytest==9.2.0          # tests/
+
+# Optional, not installed by the line above:
+#   notebooks run locally (Colab already has these):  pip install pandas matplotlib kagglehub jupyter
+#   demo/record_video.py:                              pip install playwright && playwright install chromium
