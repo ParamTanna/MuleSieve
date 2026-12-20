@@ -17,3 +17,9 @@ results_national_bench.log
 national_benches.log
 clock_net.log
 clock_bench.log
+
+# finale video build
+demo_video/finale/node_modules/
+demo_video/finale/frames/
+demo_video/finale/silent.mp4
+demo_video/finale/package*.json

@@ -1,0 +1,459 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>MuleSieve demo stage</title>
+<script src="node_modules/gsap/dist/gsap.min.js"></script>
+<script src="node_modules/gsap/dist/MotionPathPlugin.min.js"></script>
+<script src="node_modules/gsap/dist/ScrambleTextPlugin.min.js"></script>
+<script src="node_modules/gsap/dist/CustomEase.min.js"></script>
+<script src="trace.js"></script>
+<style>
+:root{--bg:#0F1B30;--bg2:#16263F;--line:#24385A;--ink:#EAF0F8;--mute:#8FA0BA;--amber:#F2A900;--teal:#6CB4B8;
+--stop:#F04438;--hold:#F79009;--warn:#E3C98A;--ok:#32D583;--off:#1E3150}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Segoe UI',sans-serif}
+.h{font-family:Bahnschrift,'Segoe UI';font-weight:600}
+.mono{font-family:Consolas,monospace}
+#stage{position:absolute;inset:0;overflow:hidden}
+#bg{position:absolute;inset:0}
+#cam{position:absolute;left:0;top:0;width:3840px;height:2160px;transform-origin:0 0}
+.abs{position:absolute}
+/* phone */
+.phone{position:absolute;width:400px;height:820px;border-radius:56px;background:#050A14;padding:14px;box-shadow:0 40px 80px rgba(0,0,0,.45),0 0 0 2px #2A3C5C}
+.scr{position:relative;width:100%;height:100%;border-radius:44px;background:#F7F9FC;color:#13213A;overflow:hidden}
+.scr .top{height:120px;background:#13213A;color:#fff;padding:54px 28px 0;font-size:22px}
+.field{margin:22px 24px 0;border:2px solid #D5DDE8;border-radius:16px;padding:12px 16px;min-height:76px}
+.field .lab{font-size:15px;color:#5A667C}
+.field .val{font-size:19px;margin-top:4px;white-space:nowrap;overflow:hidden}
+.payee-ok{margin:10px 26px 0;font-size:17px;color:#067647;opacity:0}
+.amt{margin:26px 24px 0;font-size:60px}
+.paybtn{position:absolute;left:24px;right:24px;bottom:34px;height:76px;border-radius:38px;background:#13213A;color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:560px;border-radius:34px 34px 0 0;padding:30px 28px;transform:translateY(600px)}
+.sheet .ttl{font-size:30px;line-height:1.15}
+.sheet .bd{font-size:19px;line-height:1.4;margin-top:16px;color:#2B3850}
+.sheet .btn{position:absolute;left:24px;right:24px;bottom:34px;height:70px;border-radius:35px;font-size:22px;display:flex;align-items:center;justify-content:center}
+.caret{display:inline-block;width:2px;height:24px;background:#13213A;vertical-align:-4px;margin-left:2px}
+/* chips, grids */
+.chip{position:absolute;height:64px;border-radius:32px;background:var(--bg2);border:2px solid var(--line);display:flex;align-items:center;gap:16px;padding:0 26px;font-size:24px;white-space:nowrap}
+.chip .k{color:var(--mute);font-size:19px}
+.cell{position:absolute;border-radius:3px}
+.label{position:absolute;font-size:24px;color:var(--mute);white-space:nowrap}
+.big{position:absolute;font-size:46px;white-space:nowrap}
+.holder{position:absolute;width:470px;height:300px;border-radius:28px;background:var(--bg2);border:2px solid var(--line);padding:26px 30px}
+.holder .nm{font-size:30px}
+.holder .sub{font-size:19px;color:var(--mute);margin-top:4px}
+.stamp{position:absolute;padding:8px 18px;border-radius:12px;border:3px solid var(--ok);color:var(--ok);font-size:24px;transform:rotate(-8deg);opacity:0}
+.pill{position:absolute;padding:8px 20px;border-radius:24px;font-size:22px;white-space:nowrap}
+/* HUD + captions */
+#hud{position:absolute;left:48px;top:36px;right:48px;height:60px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#live{display:flex;gap:14px;align-items:center;font-size:21px;color:var(--mute)}
+#live b{width:14px;height:14px;border-radius:7px;background:var(--stop);display:inline-block}
+#step{font-size:26px;color:var(--ink);margin-top:6px}
+#log{font-size:17px;color:#7FD1C7;margin-top:8px;white-space:pre}
+#note{position:absolute;left:1290px;top:200px;width:560px;padding:26px 30px;border-radius:20px;background:rgba(22,38,63,.92);border:2px solid #2E4A72;opacity:0}
+#clock{text-align:right}
+#clock .v{font-size:44px;color:var(--amber)}
+#clock .l{font-size:18px;color:var(--mute)}
+#cap{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);width:max-content;max-width:1800px;text-align:center;font-size:31px;line-height:1.3;padding:12px 30px;border-radius:18px;background:rgba(8,14,26,.78);opacity:0}
+#thief{position:absolute;inset:0;background:#150E14;opacity:0}
+#end{position:absolute;inset:0;background:var(--bg);opacity:0}
+</style></head>
+<body><div id="stage">
+<canvas id="bg" width="1920" height="1080"></canvas>
+<div id="cam">
+  <!-- Zone 1: payer and bank -->
+  <div class="phone" id="phone" style="left:200px;top:110px"><div class="scr">
+    <div class="top h">Demo Bank A &nbsp;<span style="color:#9AA8BF;font-weight:400">Pay</span></div>
+    <div class="field"><div class="lab">To (UPI ID, mobile, or account + IFSC)</div><div class="val mono" id="to"></div></div>
+    <div class="payee-ok" id="payeeok">&#10003; Wealth Desk Official</div>
+    <div class="amt h" id="amt"></div>
+    <div class="paybtn h" id="paybtn">Pay</div>
+    <div class="sheet" id="sheet" style="background:#FEF3F2">
+      <div class="ttl h" style="color:#B42318" id="sh_t"></div>
+      <div class="bd" id="sh_b"></div>
+      <div class="btn h" style="background:#B42318;color:#fff">Go back</div>
+    </div>
+  </div></div>
+  <div class="abs" id="bubble" style="left:-330px;top:330px;width:470px;opacity:0">
+    <div style="font-size:19px;color:var(--mute);margin-bottom:8px">Message from +91 98456 70123</div>
+    <div style="background:#E7F6EE;color:#13213A;border-radius:22px 22px 22px 6px;padding:20px 24px;font-size:24px;line-height:1.35">
+      Guaranteed 3% returns every week. Send &#8377;25,000 to <b>wealthdesk.official@paydemo</b> to start today.</div>
+  </div>
+  <div class="abs h" id="bankhdr" style="left:760px;top:150px;font-size:34px;opacity:0">Demo Bank A <span style="color:var(--mute);font-weight:400;font-size:26px">&nbsp;the payer's bank</span></div>
+  <div class="chip" id="chip1"><span class="k">UPI ID</span><span class="mono" id="chip1v">wealthdesk.official@paydemo</span></div>
+  <div class="label" id="lab_blind" style="left:1340px;top:780px;opacity:0"></div>
+  <div class="big h" id="big_blind" style="left:1340px;top:300px;opacity:0;font-size:40px;line-height:1.25"></div>
+  <!-- Zone 2: key holders -->
+  <div class="holder" id="H1" style="left:2900px;top:110px"><div class="nm h">Key holder 1</div><div class="sub">holds 1 of 3 key shares</div></div>
+  <div class="holder" id="H2" style="left:3260px;top:400px"><div class="nm h">Key holder 2</div><div class="sub">holds 1 of 3 key shares</div></div>
+  <div class="holder" id="H3" style="left:2900px;top:690px"><div class="nm h">Key holder 3</div><div class="sub">holds 1 of 3 key shares</div></div>
+  <div class="label" id="h3note" style="left:2930px;top:900px;opacity:0;color:var(--mute)">Not needed. Any two of three is enough.</div>
+  <div class="abs" id="h1view" style="left:2160px;top:150px;width:640px;opacity:0">
+    <div class="h" style="font-size:30px">What key holder 1 sees</div>
+    <div style="font-size:22px;color:var(--mute);margin-top:6px">No name. No number. Never the result.</div>
+  </div>
+  <div class="stamp h" id="st1">Proof &#10003;</div>
+  <div class="stamp h" id="st2">Proof &#10003;</div>
+  <div class="label" id="ms1" style="opacity:0"></div>
+  <div class="label" id="ms2" style="opacity:0"></div>
+  <!-- combine -->
+  <div class="abs h" id="combl" style="left:2160px;top:1000px;font-size:30px;opacity:0"></div>
+  <!-- Zone 3: list wall -->
+  <canvas id="wall" class="abs" width="1300" height="700" style="left:110px;top:1260px"></canvas>
+  <div class="abs h" id="wallhdr" style="left:110px;top:1150px;font-size:36px;opacity:0">Demo Bank A's own copy of the list <span style="color:var(--mute);font-weight:400;font-size:26px">&nbsp;tokens only, no names</span></div>
+  <div class="pill h" id="match" style="left:1060px;top:1330px;background:var(--stop);color:#fff;opacity:0"></div>
+  <!-- Zone 1 bottom row: other identifiers -->
+  <div id="multi"></div>
+  <!-- Zone 4: tiers -->
+  <div id="tiers"></div>
+</div>
+<div id="thief"></div>
+<div id="end"></div>
+<div id="hud">
+  <div><div id="live"><b></b><span>Live trace from the running MuleSieve system</span></div><div id="step" class="h"></div><div id="log" class="mono"></div></div>
+  <div id="clock"><div class="v h mono" id="clockv">0.000 ms</div><div class="l" id="clockl">real time since the customer pressed Pay</div></div>
+</div>
+<div id="cap"></div>
+</div>
+<script>
+gsap.registerPlugin(MotionPathPlugin, ScrambleTextPlugin, CustomEase);
+const T = window.TRACE, S = T.stop, TR = S.trace;
+const $ = id => document.getElementById(id);
+const fmtIN = n => n.toLocaleString('en-IN');
+const bits = hex => { const o = []; for (let i = 0; i < hex.length; i += 2) { const b = parseInt(hex.substr(i, 2), 16); for (let j = 7; j >= 0; j--) o.push((b >> j) & 1); } return o; };
+// seeded random so every render is identical
+let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+const tl = gsap.timeline({ paused: true });
+const P = { camx: 0, camy: 0, cams: 1, clock: 0, wall: 0, scan: 0, hit: 0, typed: 0, amt: 0, tick: 0 };
+
+/* ------------------------------------------------------------ timing table (seconds) */
+const A = {
+  type: 0.4, pay: 5.0, chip: 5.6, blind: 7.4, send: 12.0, hold1: 15.4, back: 19.6, comb: 21.0,
+  list: 23.6, match: 27.6, stop: 29.8, multi: 35.0, tiers: 40.6, thief: 49.6, end: 56.6, len: 60.0 };
+const CAPS = [
+  [0.3, 5.4, "This is a real run of our system. \u20b925,000, to an \u201cinvestment desk\u201d."],
+  [5.6, 11.8, "Before anything leaves, the bank blinds the payee\u2019s UPI ID into 32 random-looking bytes."],
+  [12.2, 20.6, "Two of three independent key holders answer, each with a proof. None of them learns who is being paid."],
+  [21.0, 29.4, "The answers combine into a token, checked against the bank\u2019s own copy of the national list. No names in it."],
+  [29.8, 34.8, "A match. Payment stopped, in " + TR.ms_total + " milliseconds."],
+  [35.0, 40.4, "By mobile number, or account number and IFSC? Each gets its own token. Same answer."],
+  [40.6, 49.4, "Only suspected? The payment waits an hour. Only reported? A clear warning. Everyone else pays as normal."],
+  [49.6, 56.4, "And if an insider steals the list? A hashed list gives up every number. MuleSieve\u2019s gives up none."],
+];
+const STEPS = [[0, "1  The customer pays"], [A.chip, "2  The bank blinds the payee"], [A.send, "3  Two of three key holders answer"],
+  [A.comb, "4  Token checked against the list"], [A.stop, "5  The answer, on the phone"], [A.multi, "Other identifiers"],
+  [A.tiers, "If the payee were on a lower tier"], [A.thief, "The stolen-list test"]];
+
+/* ------------------------------------------------------------ helpers */
+function camTo(x, y, w, dur, at, ease = "power3.inOut") { tl.to(P, { camx: x, camy: y, cams: 1920 / w, duration: dur, ease }, at); }
+function makeGrid(parent, hex, x, y, cell, gap, on, off, cls) {
+  const b = bits(hex), cells = [];
+  for (let i = 0; i < 256; i++) {
+    const d = document.createElement('div'); d.className = 'cell ' + (cls || '');
+    const gx = x + (i % 16) * (cell + gap), gy = y + Math.floor(i / 16) * (cell + gap);
+    Object.assign(d.style, { left: gx + 'px', top: gy + 'px', width: cell + 'px', height: cell + 'px', background: b[i] ? on : off });
+    d._g = [gx, gy]; d._bit = b[i]; parent.appendChild(d); cells.push(d);
+  }
+  return cells;
+}
+const cam = $('cam');
+
+/* ------------------------------------------------------------ scene 1: phone */
+const VPA = "wealthdesk.official@paydemo";
+const PHZ = [-425, 60, 1650];
+camTo(PHZ[0], PHZ[1], PHZ[2], 0.01, 0);
+P.camx = PHZ[0]; P.camy = PHZ[1]; P.cams = 1920 / PHZ[2];
+tl.fromTo('#bubble', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.1);
+tl.to('#bubble', { opacity: 0, duration: 0.5 }, A.chip);
+tl.to(P, { typed: VPA.length, duration: 2.6, ease: "none" }, A.type);
+tl.to('#payeeok', { opacity: 1, duration: 0.3 }, A.type + 2.8);
+tl.to(P, { amt: 25000, duration: 0.8, ease: "power2.out" }, A.type + 3.2);
+tl.to('#paybtn', { scale: 0.94, background: '#F2A900', color: '#13213A', duration: 0.15, yoyo: true, repeat: 1 }, A.pay);
+
+/* ------------------------------------------------------------ scene 2: blind */
+camTo(0, 0, 1920, 1.4, A.chip);
+tl.to('#bankhdr', { opacity: 1, duration: 0.5 }, A.chip + 0.6);
+gsap.set('#chip1', { left: 230, top: 330, opacity: 0, scale: 0.6, transformOrigin: "left center" });
+tl.to('#chip1', { opacity: 1, scale: 1, left: 760, top: 250, duration: 1.1, ease: "power3.out" }, A.chip + 0.3);
+tl.to('#chip1v', { duration: 1.1, scrambleText: { text: TR.blinded[0].slice(0, 26), chars: "0123456789abcdef", speed: 0.6 } }, A.blind - 0.6);
+const G1 = makeGrid(cam, TR.blinded[0], 820, 360, 26, 4, '#6CB4B8', '#1E3150');
+G1.forEach(c => { c.style.opacity = 0; });
+tl.fromTo(G1, { left: (i) => 790 + rnd() * 560, top: (i) => 255 + rnd() * 40, opacity: 0, scale: 0.4 },
+  { left: (i, c) => c._g[0], top: (i, c) => c._g[1], opacity: 1, scale: 1, duration: 1.3, ease: "power3.out", stagger: { each: 0.004, from: "random" } }, A.blind + 0.3);
+tl.to('#chip1', { opacity: 0.25, duration: 0.6 }, A.blind + 0.6);
+$('big_blind').innerHTML = '32 bytes<br><span style="color:var(--mute);font-weight:400;font-size:28px">fresh random each time:<br>the same payee never looks the same twice</span>';
+tl.to('#big_blind', { opacity: 1, duration: 0.6 }, A.blind + 1.6);
+$('lab_blind').innerHTML = 'blinded in <span class="mono" style="color:var(--amber)">' + TR.ms_blind + ' ms</span>';
+tl.to('#lab_blind', { opacity: 1, duration: 0.5 }, A.blind + 1.9);
+tl.to(P, { clock: TR.ms_blind, duration: 2.2, ease: "none" }, A.blind);
+
+/* ------------------------------------------------------------ scene 3: key holders */
+camTo(1500, 0, 2340, 1.6, A.send);
+tl.to(['#big_blind', '#lab_blind', '#chip1', '#bankhdr'], { opacity: 0, duration: 0.4 }, A.send);
+// the grid folds into a packet; two copies fly to holders 1 and 2
+const pk = [];
+for (let k = 0; k < 2; k++) {
+  const d = document.createElement('div'); d.className = 'abs'; cam.appendChild(d);
+  Object.assign(d.style, { left: '1060px', top: '600px', width: '120px', height: '120px', opacity: 0 });
+  makeGrid(d, TR.blinded[0], 0, 0, 6, 1.5, '#6CB4B8', '#1E3150'); pk.push(d);
+}
+tl.to(G1, { left: 1060 + 60, top: 600 + 60, scale: 0.2, opacity: 0, duration: 0.9, ease: "power3.in", stagger: { each: 0.002, from: "center" } }, A.send + 0.1);
+tl.to(pk, { opacity: 1, duration: 0.2 }, A.send + 0.9);
+const dest = [[2990, 230], [3350, 520]];
+pk.forEach((d, k) => {
+  tl.to(d, { duration: 1.6, ease: "power2.inOut",
+    motionPath: { path: [{ left: 1060, top: 600 }, { left: 1900, top: k ? 820 : 260 }, { left: dest[k][0], top: dest[k][1] }], curviness: 1.4 } }, A.send + 1.0 + k * 0.15);
+});
+tl.to('#H3', { opacity: 0.35, duration: 0.6 }, A.send + 2.2);
+tl.to('#h3note', { opacity: 1, duration: 0.6 }, A.send + 2.4);
+['#H1', '#H2'].forEach((h, k) => tl.to(h, { borderColor: '#F2A900', boxShadow: '0 0 0 4px rgba(242,169,0,.25), 0 0 60px rgba(242,169,0,.25)', duration: 0.4 }, A.send + 2.6 + k * 0.15));
+// zoom on holder 1 and show what it sees, then the holder's answer (real returned point)
+camTo(2100, -60, 1400, 1.2, A.hold1);
+tl.to(pk, { opacity: 0, duration: 0.3 }, A.hold1 + 0.2);
+tl.to('#h1view', { opacity: 1, duration: 0.5 }, A.hold1 + 0.6);
+const V1 = makeGrid(cam, TR.blinded[0], 2160, 270, 20, 3, '#6CB4B8', '#1E3150');
+V1.forEach(c => c.style.opacity = 0);
+tl.to(V1, { opacity: 1, duration: 0.25, stagger: { each: 0.002, from: "random" } }, A.hold1 + 0.6);
+const RETHEX = h => (Array.isArray(h.returned) ? h.returned[0] : h.returned).slice(0, 64);
+const RET1 = bits(RETHEX(TR.holders[0]));
+tl.to(V1, { backgroundColor: (i) => RET1[i] ? '#F2A900' : '#2A2A1E', duration: 0.18, stagger: { each: 0.0045, from: "random" } }, A.hold1 + 1.7);
+gsap.set('#st1', { left: 2560, top: 520 }); gsap.set('#st2', { left: 3470, top: 720 });
+tl.fromTo('#st1', { opacity: 0, scale: 2.2 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(2)" }, A.hold1 + 3.0);
+$('ms1').innerHTML = 'answered in <span class="mono" style="color:var(--amber)">' + TR.holders[0].ms + ' ms</span> round trip';
+gsap.set('#ms1', { left: 2565, top: 610 });
+tl.to('#ms1', { opacity: 1, duration: 0.4 }, A.hold1 + 3.2);
+tl.to(P, { clock: TR.ms_blind + TR.holders[0].ms, duration: 3.4, ease: "none" }, A.hold1);
+// pull back: holder 2 has answered too
+camTo(1500, 0, 2340, 1.2, A.back);
+const R2 = document.createElement('div'); R2.className = 'abs'; cam.appendChild(R2);
+Object.assign(R2.style, { left: '3330px', top: '510px', opacity: 0 });
+makeGrid(R2, RETHEX(TR.holders[1]), 0, 0, 7, 2, '#F2A900', '#2A2A1E');
+tl.to(R2, { opacity: 1, duration: 0.4 }, A.back + 0.2);
+tl.fromTo('#st2', { opacity: 0, scale: 2.2 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(2)" }, A.back + 0.5);
+$('ms2').innerHTML = 'holder 2: <span class="mono" style="color:var(--amber)">' + TR.holders[1].ms + ' ms</span>';
+gsap.set('#ms2', { left: 3330, top: 830 });
+tl.to('#ms2', { opacity: 1, duration: 0.4 }, A.back + 0.6);
+
+/* ------------------------------------------------------------ scene 4: combine + list */
+// both answers fly to the combine point and merge into the final token (real token)
+const TOK = bits(S.results[0].token_hex);
+const FT = makeGrid(cam, S.results[0].token_hex, 2240, 330, 22, 4, '#F2A900', '#1E3150');
+FT.forEach(c => c.style.opacity = 0);
+tl.to(['#H1', '#H2', '#H3'], { opacity: 0.12, duration: 0.6 }, A.comb);
+tl.to(['#h1view', '#st1', '#st2', '#ms1', '#ms2', '#h3note'], { opacity: 0, duration: 0.4 }, A.comb);
+tl.to(V1, { left: (i) => FT[i]._g[0], top: (i) => FT[i]._g[1], width: 22, height: 22, opacity: 0, duration: 1.0, ease: "power3.inOut", stagger: { each: 0.002, from: "random" } }, A.comb);
+tl.to(R2, { left: 2300, top: 400, scale: 2.6, opacity: 0, duration: 1.0, ease: "power3.inOut" }, A.comb);
+tl.to(FT, { opacity: 1, duration: 0.3, stagger: { each: 0.002, from: "random" } }, A.comb + 0.7);
+$('combl').innerHTML = 'The token <span style="color:var(--mute);font-weight:400;font-size:24px">&nbsp;same for this payee at every bank. Proofs checked, combined in <span class="mono" style="color:var(--amber)">' + TR.ms_finalize + ' ms</span></span>';
+gsap.set('#combl', { left: 2240, top: 260 });
+tl.to('#combl', { opacity: 1, duration: 0.5 }, A.comb + 1.0);
+camTo(2040, 120, 1300, 1.2, A.comb + 0.2);
+tl.to(P, { clock: TR.ms_blind + TR.holders[0].ms + TR.ms_finalize, duration: 1.5, ease: "none" }, A.comb + 0.6);
+// camera dives to the list wall; the token shrinks and drops in
+camTo(0, 1000, 1920, 1.6, A.list);
+tl.to(FT, { left: 1060, top: 1330, width: 4, height: 4, opacity: 0, duration: 1.4, ease: "power3.in", stagger: { each: 0.001, from: "center" } }, A.list);
+tl.to('#wallhdr', { opacity: 1, duration: 0.6 }, A.list + 0.8);
+tl.to(P, { wall: 1, duration: 1.6, ease: "power2.out" }, A.list + 0.4);
+tl.to(P, { scan: 1, duration: 2.2, ease: "power1.inOut" }, A.list + 1.6);
+tl.to(P, { hit: 1, duration: 0.5 }, A.match);
+const src = { ncrp_complaint: "a National Cybercrime Reporting Portal complaint" }[S.results[0].source] || S.results[0].source;
+$('match').innerHTML = 'Match: Stop tier. Linked to ' + src;
+tl.fromTo('#match', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4 }, A.match + 0.2);
+tl.to(P, { clock: TR.ms_blind + TR.holders[0].ms + TR.ms_finalize + TR.ms_lookup, duration: 0.6, ease: "none" }, A.match);
+
+/* ------------------------------------------------------------ scene 5: stopped */
+camTo(PHZ[0], PHZ[1], PHZ[2], 1.3, A.stop);
+$('sh_t').textContent = S.message.title;
+$('sh_b').innerHTML = S.message.short + '.<br><br>Flagged by: ' + S.message.who_short + '.<br><br><span style="color:#5A667C">Police, CBI, RBI and courts never ask for money over UPI.</span>';
+tl.to('#sheet', { y: 0, duration: 0.7, ease: "power3.out" }, A.stop + 0.9);
+tl.to(P, { clock: TR.ms_total, duration: 0.6, ease: "none" }, A.stop + 0.9);
+tl.to('#clockv', { color: '#F04438', scale: 1.15, transformOrigin: "right center", duration: 0.3, yoyo: true, repeat: 1 }, A.stop + 1.5);
+
+/* ------------------------------------------------------------ scene 6: other identifiers */
+const MULTI = [["UPI ID", VPA, S.results[0].token_hex],
+  ["Mobile number", "98456 70123", T.mob.results.find(r => r.identifier.startsWith('mob')).token_hex],
+  ["Account + IFSC", "DEMO0PAY001 : 50100012345678", T.acc.results[0].token_hex]];
+const mul = $('multi');
+MULTI.forEach((m, k) => {
+  const x = 700 + k * 400, y = 230;
+  const box = document.createElement('div'); box.className = 'abs'; box.style.cssText = `left:${x}px;top:${y}px;width:360px;opacity:0`;
+  box.innerHTML = `<div style="font-size:22px;color:var(--mute)">${m[0]}</div><div class="mono" style="font-size:${k == 2 ? 17 : 20}px;margin-top:4px;white-space:nowrap">${m[1]}</div>`;
+  mul.appendChild(box);
+  const gw = document.createElement('div'); gw.className = 'abs'; gw.style.cssText = `left:${x}px;top:${y + 90}px;opacity:0`;
+  makeGrid(gw, m[2], 0, 0, 17, 3, '#F2A900', '#1E3150'); mul.appendChild(gw);
+  const st = document.createElement('div'); st.className = 'pill h'; st.style.cssText = `left:${x}px;top:${y + 430}px;background:var(--stop);color:#fff;opacity:0`;
+  st.textContent = 'Stop'; mul.appendChild(st);
+  tl.to(box, { opacity: 1, duration: 0.4 }, A.multi + 0.5 + k * 0.7);
+  tl.to(gw, { opacity: 1, duration: 0.5 }, A.multi + 0.8 + k * 0.7);
+  tl.fromTo(st, { opacity: 0, scale: 1.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)" }, A.multi + 1.3 + k * 0.7);
+});
+camTo(0, 0, 1920, 1.2, A.multi);
+tl.to('#sheet', { y: 600, duration: 0.6 }, A.multi + 0.2);
+
+/* ------------------------------------------------------------ scene 7: tiers */
+const TIERS = [
+  ["hold", "#B54708", "#FFFAEB", "Suspected by the payee's own bank", T.hold],
+  ["warn", "#8A5B00", "#FEF7E6", "Reported on a shared fraud registry", T.warn],
+  ["clear", "#067647", "#ECFDF3", "Not on any list", T.clear]];
+const tw = $('tiers');
+TIERS.forEach((t, k) => {
+  const x = 2040 + k * 600, y = 1340, r = t[4];
+  const lab = document.createElement('div'); lab.className = 'abs h'; lab.style.cssText = `left:${x}px;top:${y - 110}px;width:520px;font-size:28px;opacity:0`;
+  lab.innerHTML = t[3] + `<div class="mono" style="font-size:20px;color:var(--amber);font-weight:400;margin-top:4px">screened in ${r.trace.ms_total} ms</div>`; tw.appendChild(lab);
+  const ph = document.createElement('div'); ph.className = 'phone'; ph.style.cssText = `left:${x + 40}px;top:${y}px;transform:scale(.85);transform-origin:top left;opacity:0`;
+  let extra = '';
+  if (t[0] == 'hold') extra = `<div class="mono h" id="cd" style="font-size:64px;margin-top:22px;color:#B54708">60:00</div><div style="font-size:18px;color:#5A667C">until it is sent</div>`;
+  if (t[0] == 'warn') extra = `<div style="margin-top:24px;font-size:19px;display:flex;gap:12px"><span style="flex:none;width:28px;height:28px;border:2px solid #8A5B00;border-radius:6px"></span>${r.message.confirm}</div>`;
+  if (t[0] == 'clear') extra = `<div class="h" style="font-size:64px;margin-top:22px;color:#067647">Paid &#10003;</div>`;
+  const btn = { hold: "Cancel payment", warn: "Go back", clear: "Done" }[t[0]];
+  ph.innerHTML = `<div class="scr"><div class="top h">Demo Bank A</div>
+   <div style="padding:22px 28px 0;font-size:18px;color:#5A667C">Paying</div><div class="h" style="padding:2px 28px;font-size:26px">${r.payee.display}</div>
+   <div style="margin:18px 18px 0;border-radius:22px;background:${t[2]};padding:24px 22px;height:420px">
+     <div class="h" style="font-size:28px;line-height:1.15;color:${t[1]}">${r.message.title}</div>
+     <div style="font-size:18px;margin-top:10px;color:#2B3850">${r.message.short ? r.message.short + '.' : r.message.body}</div>${extra}</div>
+   <div class="paybtn h" style="background:${t[1]}">${btn}</div></div>`;
+  tw.appendChild(ph);
+  tl.to(lab, { opacity: 1, duration: 0.4 }, A.tiers + 0.8 + k * 2.6);
+  tl.fromTo(ph, { opacity: 0, y: 80 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, A.tiers + 0.8 + k * 2.6);
+});
+camTo(1980, 1080, 1920, 1.4, A.tiers);
+tl.to(P, { tick: 9, duration: 9, ease: "none" }, A.tiers + 0.8);
+
+/* ------------------------------------------------------------ scene 8: stolen list */
+const L = T.leak;
+const th = $('thief');
+th.innerHTML = `
+ <div class="abs h" style="left:120px;top:150px;font-size:44px">An insider copies a bank's list and tests <span class="mono" id="tried" style="color:var(--amber)">0</span> numbers</div>
+ <div class="abs" style="left:120px;top:228px;font-size:24px;color:#B8A6B4">${fmtIN(L.flagged_among_candidates)} of them really are flagged.</div>
+ <div class="abs" style="left:120px;top:330px;width:780px;height:520px;border-radius:28px;background:#2A1218;border:2px solid #5C2330;padding:40px">
+   <div class="h" style="font-size:32px">Stolen hashed list (SHA-256)</div>
+   <div class="h mono" id="fa" style="font-size:150px;color:#F04438;margin-top:40px">0</div>
+   <div style="font-size:26px;color:#B8A6B4">flagged numbers found</div></div>
+ <div class="abs" style="left:1020px;top:330px;width:780px;height:520px;border-radius:28px;background:#0F2420;border:2px solid #1F4D40;padding:40px">
+   <div class="h" style="font-size:32px">Stolen MuleSieve list</div>
+   <div class="h mono" id="fb" style="font-size:150px;color:#32D583;margin-top:40px">0</div>
+   <div style="font-size:26px;color:#B8A6B4">flagged numbers found</div>
+   <div style="font-size:24px;color:#9FD8C0;margin-top:40px">Even with one of the three key shares stolen too: ${fmtIN(L.C_bundle_plus_one_share.found)}</div></div>
+ <canvas id="rain" class="abs" width="1920" height="1080" style="left:0;top:0;opacity:.09"></canvas>`;
+tl.to('#thief', { opacity: 1, duration: 0.6 }, A.thief);
+tl.to(P, { leak: 1, duration: 4.2, ease: "power1.inOut" }, A.thief + 0.8);
+P.leak = 0;
+
+/* ------------------------------------------------------------ end card */
+const en = $('end');
+en.innerHTML = `<div class="abs h" style="left:0;right:0;top:640px;text-align:center;font-size:64px">Every bank can check. No bank can read.</div>
+ <div class="abs h" style="left:0;right:0;top:750px;text-align:center;font-size:32px;color:var(--mute)">MuleSieve</div>`;
+const EG = makeGrid(en, S.results[0].token_hex, 960 - 16 * 26 / 2 + 2, 170, 22, 4, '#F2A900', '#1E3150');
+tl.to('#end', { opacity: 1, duration: 0.6 }, A.end);
+tl.from(EG, { opacity: 0, scale: 0, duration: 0.5, stagger: { each: 0.003, from: "center", grid: [16, 16] } }, A.end + 0.2);
+tl.to('#hud', { opacity: 0, duration: 0.4 }, A.end);
+tl.set({}, {}, A.len);
+
+/* ------------------------------------------------------------ captions + steps */
+CAPS.forEach(([a, b, txt], i) => {
+  tl.fromTo('#cap', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.3, immediateRender: false }, a);
+  tl.to('#cap', { opacity: 0, duration: 0.25 }, b);
+});
+tl.to('#clock', { opacity: 0, duration: 0.4 }, A.multi + 0.2);
+
+/* ------------------------------------------------------------ "real run" note and trace ticker */
+tl.to('#log', { opacity: 0, duration: 0.3 }, A.end);
+const H = TR.holders, RB = (r) => r.results[0];
+const LOG = [
+  [0.0, `> demo run: Demo Bank A, key holders 1 to 3, list epoch ${TR.epoch}, synthetic data`],
+  [A.pay, `> POST /v1/resolve  payee=${VPA}`],
+  [A.blind, `> blinded ${TR.identifiers.length} identifier in ${TR.ms_blind} ms: ${TR.blinded[0].slice(0, 24)}...`],
+  [A.send + 1.0, `> sent to key holders ${TR.used_holders.join(' and ')} (any 2 of 3); hedged: ${TR.hedged}`],
+  [A.hold1 + 3.0, `> holder ${H[0].holder}: ok, DLEQ proof verified: ${H[0].proof_ok}, ${H[0].ms} ms`],
+  [A.back + 0.5, `> holder ${H[1].holder}: ok, DLEQ proof verified: ${H[1].proof_ok}, ${H[1].ms} ms`],
+  [A.comb + 0.9, `> token combined and finalised in ${TR.ms_finalize} ms`],
+  [A.match, `> lookup ${TR.ms_lookup} ms: ${RB(S).decision}, tier ${RB(S).tier}, source ${RB(S).source}`],
+  [A.stop + 0.8, `> decision ${S.decision}, total ${TR.ms_total} ms`],
+  [A.multi + 0.5, `> mobile 98456 70123: ${T.mob.decision} (${T.mob.trace.ms_total} ms)   account DEMO0PAY001: ${T.acc.decision} (${T.acc.trace.ms_total} ms)`],
+  [A.tiers + 0.8, `> ${T.hold.decision} ${T.hold.trace.ms_total} ms   ${T.warn.decision} ${T.warn.trace.ms_total} ms   ${T.clear.decision} ${T.clear.trace.ms_total} ms`],
+  [A.thief + 0.3, `> python -m demo.leak_test: ${fmtIN(L.candidates)} candidates, ${fmtIN(L.flagged_among_candidates)} flagged`],
+  [A.thief + 4.8, `> hashed: found ${fmtIN(L.A_hashed_list.found)}   MuleSieve: found ${L.B_bundle_only.found}   plus one key share: found ${L.C_bundle_plus_one_share.found}`],
+];
+function logAt(t) {
+  let cur = null; for (const e of LOG) if (t >= e[0]) cur = e;
+  if (!cur) return '';
+  const n = Math.min(cur[1].length, Math.floor((t - cur[0]) * 110));
+  return cur[1].slice(0, n) + (n < cur[1].length ? '\u2588' : '');
+}
+
+/* ------------------------------------------------------------ per-frame render */
+const bg = $('bg').getContext('2d');
+(function drawBg() {
+  bg.fillStyle = '#0F1B30'; bg.fillRect(0, 0, 1920, 1080);
+  bg.fillStyle = 'rgba(108,180,184,0.045)';
+  for (let x = 0; x < 1920; x += 48) for (let y = 0; y < 1080; y += 48) bg.fillRect(x + 20, y + 20, 6, 6);
+})();
+const wc = $('wall').getContext('2d');
+const WCOLS = 130, WROWS = 70, WCELL = 10;
+const BANDS = [["Stop  " + fmtIN(T.state.bundle.confirmed_tokens) + " exact tokens", 0, 20, '#F04438'],
+  ["Hold  filters of " + fmtIN(T.state.bundle.blooms.bank_suspected.n + T.state.bundle.blooms.fri_high.n) + " suspected", 24, 44, '#F79009'],
+  ["Warn  filters of " + fmtIN(T.state.bundle.blooms.registry_reported.n + T.state.bundle.blooms.fri_medium.n) + " reported", 48, 70, '#E3C98A']];
+const WV = []; seed = 999; for (let i = 0; i < WCOLS * WROWS; i++) WV.push(rnd());
+const HIT = [92, 9];
+function drawWall() {
+  wc.clearRect(0, 0, 1300, 700);
+  const shown = P.wall;
+  for (const [lab, r0, r1, col] of BANDS) {
+    for (let r = r0; r < r1; r++) for (let c = 0; c < WCOLS; c++) {
+      const v = WV[r * WCOLS + c];
+      if (v > shown * 1.05) continue;
+      const scanX = P.scan * WCOLS;
+      const near = Math.max(0, 1 - Math.abs(c - scanX) / 6) * (P.scan > 0 && P.scan < 1 ? 1 : 0);
+      wc.globalAlpha = 0.18 + 0.25 * v + 0.5 * near;
+      wc.fillStyle = col; wc.fillRect(c * WCELL, r * WCELL, WCELL - 3, WCELL - 3);
+    }
+  }
+  wc.globalAlpha = 1;
+  if (P.hit > 0) {
+    const [c, r] = HIT, s = 10 + 40 * (1 - P.hit);
+    wc.strokeStyle = '#fff'; wc.lineWidth = 3; wc.strokeRect(c * WCELL - s / 2 + 3, r * WCELL - s / 2 + 3, s, s);
+    wc.fillStyle = '#fff'; wc.fillRect(c * WCELL, r * WCELL, WCELL - 3, WCELL - 3);
+  }
+}
+function drawBandLabels() { /* drawn as DOM once */ }
+BANDS.forEach(([lab, r0], k) => {
+  const d = document.createElement('div'); d.className = 'abs h'; d.style.cssText = `left:1450px;top:${1260 + r0 * WCELL}px;font-size:24px;width:460px;opacity:0`;
+  d.id = 'band' + k; d.innerHTML = lab.replace(/^(\w+)/, '<span style="font-size:30px">$1</span><br><span style="color:var(--mute);font-weight:400">') + '</span>';
+  cam.appendChild(d); tl.to(d, { opacity: 1, duration: 0.4 }, A.list + 1.0 + k * 0.2);
+});
+camTo(0, 1000, 1920, 0.01, A.list + 1.59);
+const rain = () => $('rain') && $('rain').getContext('2d');
+let lastCap = -1, lastStep = '';
+function render() {
+  const t = tl.time();
+  let ci = -1; CAPS.forEach(([a], i) => { if (t >= a) ci = i; });   // keep a caption's text through its fade-out, switch exactly when the next one starts
+  if (ci !== lastCap) { lastCap = ci; if (ci >= 0) $('cap').innerHTML = CAPS[ci][2]; }
+  let st = ''; for (const [a, txt] of STEPS) if (t >= a) st = txt;
+  if (st !== lastStep) { lastStep = st; $('step').textContent = st; }
+  $('log').textContent = logAt(t);
+  cam.style.transform = `translate(${-P.camx * P.cams}px,${-P.camy * P.cams}px) scale(${P.cams})`;
+  const n = Math.round(P.typed);
+  $('to').innerHTML = VPA.slice(0, n) + (n < VPA.length && tl.time() > A.type - 0.3 ? '<span class="caret"></span>' : '');
+  $('amt').textContent = P.amt > 0 ? '₹' + fmtIN(Math.round(P.amt / 100) * 100) : '';
+  $('clockv').textContent = P.clock.toFixed(3) + ' ms';
+  drawWall();
+  const cd = $('cd'); if (cd) { const s = 3600 - Math.floor(P.tick); cd.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+  if (P.leak !== undefined && $('tried')) {
+    const f = P.leak;
+    $('tried').textContent = fmtIN(Math.round(L.candidates * f));
+    $('fa').textContent = fmtIN(Math.round(L.A_hashed_list.found * Math.min(1, f * 1.15)));
+    $('fb').textContent = fmtIN(L.B_bundle_only.found);
+    const rc = rain(); if (rc) {
+      rc.clearRect(0, 0, 1920, 1080); rc.fillStyle = '#F2A900'; rc.font = '20px Consolas';
+      let s2 = 7 + Math.floor(f * 400);
+      for (let i = 0; i < 70; i++) { s2 = (s2 * 16807) % 2147483647; const x = (s2 % 1920); s2 = (s2 * 16807) % 2147483647; const y = (s2 % 1080);
+        rc.fillText('9' + String(s2 % 1000000000).padStart(9, '0'), x, y); }
+    }
+  }
+}
+tl.eventCallback('onUpdate', render);
+window.DURATION = A.len;
+window.seek = t => { tl.seek(t, false); render(); };
+window.seek(0);
+if (location.hash === '#play') tl.play();
+</script></body></html>
