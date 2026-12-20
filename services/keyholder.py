@@ -15,7 +15,8 @@ What a key holder never sees: any payee identifier. Each request carries
 random-looking points r*H(x) with a fresh r each time, so two lookups of the
 same payee look unrelated (RFC 9497 section 7.1, "obliviousness").
 
-What it logs: per-client counts and timings. Not the points.
+What it logs: per-client counts and timings. It keeps the last 5 blinded points in memory for
+the dashboard (/metrics); they are random group elements and say nothing about the payee.
 
 Run:  python -m services.keyholder --holder 1
 """
@@ -218,6 +219,7 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
             raise HTTPException(410, f"epoch {epoch} is not active here (active: {sorted(S['epochs'])})")
         ok, wait = meter.take(client["id"], len(elements))
         if not ok:
+            wait = min(wait, 86_400.0)               # an allowance with no refill never frees up
             audit("rate_limited", client=client["id"], n=len(elements))
             return ORJSONResponse({"error": "rate limit", "retry_after_s": round(wait, 2)}, status_code=429,
                                   headers={"retry-after": str(max(1, int(wait + 0.999)))})
@@ -231,8 +233,15 @@ def build_app(cfg: dict, holder: int) -> FastAPI:
             raise HTTPException(400, str(e))
         ms = (time.perf_counter() - t0) * 1e3
         now = time.time()
-        for item in body.get("refs") or []:          # D18: remember which lookups may later be paid
-            S["refs"][str(item["ref"])[:64]] = (client["id"], now, int(item["n"]))
+        # D18: remember which lookups may later be paid. The bank says how many points
+        # each reference covers; never credit more than this request actually spent,
+        # or one real payment could refund a large made-up count.
+        budget = len(elements)
+        for item in body.get("refs") or []:
+            n = max(0, min(int(item.get("n", 0)), budget))
+            if n:
+                budget -= n
+                S["refs"][str(item["ref"])[:64]] = (client["id"], now, n)
         while S["refs"] and (len(S["refs"]) > REF_MAX or next(iter(S["refs"].values()))[1] < now - REF_TTL_S):
             S["refs"].popitem(last=False)
         S["eval_ms"].append(ms / len(elements))

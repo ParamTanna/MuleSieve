@@ -68,8 +68,15 @@ def padd(P: bytes, Q: bytes) -> bytes:
     return _padd(P, Q)
 
 
+IDENTITY = bytes(32)
+
+
 def is_valid_point(P: bytes) -> bool:
-    return len(P) == 32 and bool(_is_valid_point(P))
+    """A canonical ristretto255 encoding that is not the identity element.
+    RFC 9497 (section 2.1, DeserializeElement) requires rejecting the identity:
+    k * identity is the identity for every key, so it carries no information
+    and a holder should refuse it instead of failing deeper down."""
+    return len(P) == 32 and P != IDENTITY and bool(_is_valid_point(P))
 
 
 def s_neg(a: bytes) -> bytes:

@@ -297,7 +297,7 @@ def build_app(cfg: dict, bank_id: str) -> FastAPI:
         payer = body.get("payer", "demo-customer")
         ok, wait = customer_meter.take(payer)
         if not ok:
-            raise HTTPException(429, f"Too many new payees checked. Try again in {int(wait)} s.")
+            raise HTTPException(429, f"Too many new payees checked. Try again in {int(min(wait, 86_400))} s.")
         try:
             ids, entry = payee_identifiers(body["payee"])
         except ValueError as e:
